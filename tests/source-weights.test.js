@@ -25,6 +25,31 @@ describe('source registry', () => {
     expect(COMPOSITE_SOURCES_DEFAULTS.find(s => s.id === 'hloi')).toMatchObject({ weight: 4, confidence: 0.3 });
     expect(COMPOSITE_SOURCES_DEFAULTS.find(s => s.id === 'riskregime')).toMatchObject({ weight: 4, confidence: 0.3 });
   });
+  it('uses the owner-approved 2026-12-17 BTC source-weight allocation in production defaults', () => {
+    const expectedEffective = {
+      fng: 13.5, funding: 15.6, longshort: 4.2, cryptonews: 7.2, macrogeo: 5.4,
+      geopolitics: 3.8, regulatory: 4.3, sosovalue: 11.4, onchain: 4.2, oil: 1.7,
+      yield10y: 2.8, usd: 3.9, nasdaq: 3.7, sp500: 3.5, ninemag: 2.7,
+      etfflows: 8.7, hypefunding: 1.2, gold: 1.4, strc: 0.9,
+    };
+    for (const [id, effective] of Object.entries(expectedEffective)) {
+      const source = COMPOSITE_SOURCES_DEFAULTS.find(s => s.id === id);
+      expect(source).toBeTruthy();
+      expect(source.weight * source.confidence).toBeCloseTo(effective, 5);
+    }
+    expect(Object.values(expectedEffective).reduce((a, b) => a + b, 0)).toBeCloseTo(100, 9);
+    for (const [id, expected] of Object.entries({
+      global: [6, 1], foufi: [6, 0.4], hloi: [4, 0.3], riskregime: [4, 0.3],
+    })) {
+      expect(COMPOSITE_SOURCES_DEFAULTS.find(s => s.id === id)).toMatchObject({
+        weight: expected[0], confidence: expected[1],
+      });
+    }
+  });
+  it('publishes the new production weight version', () => {
+    const version = evalInScope(extractConst('COMPOSITE_WEIGHTS_VERSION') + '\nfunction __v(){return COMPOSITE_WEIGHTS_VERSION;}', {}).__v();
+    expect(version).toBe('2026-12-17-btc-30d-reweight');
+  });
   it('every configured source has a fetch job in the composite, and no job lacks a configured source', () => {
     const src = getFullScriptSource();
     const fn = src.slice(src.indexOf('async function computeAndSyncCompositeScore'), src.indexOf('const composite=computeComposite(active);'));
