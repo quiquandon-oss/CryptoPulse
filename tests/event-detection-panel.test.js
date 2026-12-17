@@ -102,7 +102,7 @@ describe('separation from the V1 composite', () => {
   it('the composite source list, weights version and computeComposite never reference event detection', () => {
     const sources = extractConst('COMPOSITE_SOURCES_DEFAULTS');
     expect(sources).not.toMatch(/event/i);
-    expect(extractConst('COMPOSITE_WEIGHTS_VERSION')).toContain("'2026-10-12-riskregime'");
+    expect(extractConst('COMPOSITE_WEIGHTS_VERSION')).toContain("'2026-12-17-btc-30d-reweight'");
     expect(extractFunctions('computeComposite', 'computeCompositeBreakdown')).not.toMatch(/event/i);
   });
   it('the panel is on the Sentiment tab, after the composite breakdown, and loads with the tab', () => {
