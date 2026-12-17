@@ -4897,22 +4897,22 @@ const COMPOSITE_SOURCES_DEFAULTS=[
   // not a claim that the individual coefficients are statistically optimal.
   // SoSoValue and ETF flows are both retained at their accepted allocations;
   // their potential overlap is documented and should be monitored.
-  {id:'fng',label:'Fear & Greed Index',weight:13.5,confidence:1.0},
-  {id:'funding',label:'Funding Rate (BTC/ETH, Hyperliquid)',weight:15.6,confidence:1.0},
-  {id:'longshort',label:'Long/Short Proxy (HL funding, 5-asset avg)',weight:8.4,confidence:0.5},
+  {id:'fng',label:'Fear & Greed Index',weight:13.48651349,confidence:1.0},
+  {id:'funding',label:'Funding Rate (BTC/ETH, Hyperliquid)',weight:15.58441558,confidence:1.0},
+  {id:'longshort',label:'Long/Short Proxy (HL funding, 5-asset avg)',weight:8.3916084,confidence:0.5},
   {id:'global',label:'Market Cap 24h (global)',weight:6,confidence:1.0},
-  {id:'cryptonews',label:'Crypto News (CoinTelegraph)',weight:10.285714,confidence:0.7},
-  {id:'macrogeo',label:'Macro Economy (Investing.com)',weight:7.714286,confidence:0.7},
-  {id:'geopolitics',label:'Geopolitics (BBC World)',weight:6.333333,confidence:0.6},
-  {id:'regulatory',label:'Crypto Regulation (CoinDesk + The Block)',weight:7.166667,confidence:0.6},
-  {id:'sosovalue',label:'Macro News (SoSoValue)',weight:16.285714,confidence:0.7},
-  {id:'onchain',label:'On-Chain Activity (BTC)',weight:8.4,confidence:0.5},
-  {id:'oil',label:'Brent Oil (Hyperliquid xyz:BRENTOIL)',weight:2.833333,confidence:0.6},
-  {id:'yield10y',label:'10Y Treasury Yield (FRED)',weight:4.666667,confidence:0.6},
-  {id:'usd',label:'US Dollar Strength (Hyperliquid xyz:EUR, inverted)',weight:6.5,confidence:0.6},
-  {id:'nasdaq',label:'Nasdaq Composite (FRED)',weight:5.285714,confidence:0.7},
-  {id:'sp500',label:'S&P 500 (FRED)',weight:5,confidence:0.7},
-  {id:'ninemag',label:'9 Magnificent (tech/AI basket, cap-weighted)',weight:4.5,confidence:0.6},
+  {id:'cryptonews',label:'Crypto News (CoinTelegraph)',weight:10.27543884,confidence:0.7},
+  {id:'macrogeo',label:'Macro Economy (Investing.com)',weight:7.70657913,confidence:0.7},
+  {id:'geopolitics',label:'Geopolitics (BBC World)',weight:6.32700633,confidence:0.6},
+  {id:'regulatory',label:'Crypto Regulation (CoinDesk + The Block)',weight:7.15950717,confidence:0.6},
+  {id:'sosovalue',label:'Macro News (SoSoValue)',weight:16.26944484,confidence:0.7},
+  {id:'onchain',label:'On-Chain Activity (BTC)',weight:8.3916084,confidence:0.5},
+  {id:'oil',label:'Brent Oil (Hyperliquid xyz:BRENTOIL)',weight:2.83050283,confidence:0.6},
+  {id:'yield10y',label:'10Y Treasury Yield (FRED)',weight:4.66200467,confidence:0.6},
+  {id:'usd',label:'US Dollar Strength (Hyperliquid xyz:EUR, inverted)',weight:6.4935065,confidence:0.6},
+  {id:'nasdaq',label:'Nasdaq Composite (FRED)',weight:5.28043386,confidence:0.7},
+  {id:'sp500',label:'S&P 500 (FRED)',weight:4.995005,confidence:0.7},
+  {id:'ninemag',label:'9 Magnificent (tech/AI basket, cap-weighted)',weight:4.4955045,confidence:0.6},
   // Started low deliberately: a same-day ad-hoc backtest against 5 resolved
   // calls (Jul29-Aug5, real BTC price vs. score direction by the time of
   // Foufi's own next video) came back 2 misses, 1 uneven-horizon match, 2
@@ -4921,16 +4921,16 @@ const COMPOSITE_SOURCES_DEFAULTS=[
   // read, this app's own old 99% Track Record). Revisit via the Sentiment
   // Correlation Explorer once real history accumulates.
   {id:'foufi',label:'Foufi Daily (YouTube analyst, BTC score)',weight:6,confidence:0.4},
-  {id:'etfflows',label:'BTC ETF Flows (SoSoValue)',weight:10.875,confidence:0.8},
-  {id:'hypefunding',label:'HYPE Perp Funding (Hyperliquid)',weight:3,confidence:0.4},
-  {id:'gold',label:'Gold (Hyperliquid xyz:GOLD)',weight:2.8,confidence:0.5},
+  {id:'etfflows',label:'BTC ETF Flows (SoSoValue)',weight:10.86413586,confidence:0.8},
+  {id:'hypefunding',label:'HYPE Perp Funding (Hyperliquid)',weight:2.997003,confidence:0.4},
+  {id:'gold',label:'Gold (Hyperliquid xyz:GOLD)',weight:2.7972028,confidence:0.5},
   // Brand new, zero backtested correlation evidence yet — even more
   // uncertain than 9Mag/Foufi were at introduction (no established
   // precedent as a market-sentiment proxy the way basket equity moves
   // have). Low weight/confidence deliberately, same discipline as every
   // other new source here — revisit via the Correlation Explorer once
   // real history accumulates.
-  {id:'strc',label:'STRC (Strategy preferred, par-health proxy)',weight:2.571429,confidence:0.35},
+  {id:'strc',label:'STRC (Strategy preferred, par-health proxy)',weight:2.56885971,confidence:0.35},
   // Added 2026-10-11 (owner decision: Hyperliquid OI first for production).
   // 24h BTC OI change confirming the 24h price move, from hourly snapshots the
   // Pulse Worker stores (GET /hl-oi, rule hloi-v1). No validated evidence yet:
