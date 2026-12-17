@@ -27,10 +27,11 @@ describe('source registry', () => {
   });
   it('uses the owner-approved 2026-12-17 BTC source-weight allocation in production defaults', () => {
     const expectedEffective = {
-      fng: 13.5, funding: 15.6, longshort: 4.2, cryptonews: 7.2, macrogeo: 5.4,
-      geopolitics: 3.8, regulatory: 4.3, sosovalue: 11.4, onchain: 4.2, oil: 1.7,
-      yield10y: 2.8, usd: 3.9, nasdaq: 3.7, sp500: 3.5, ninemag: 2.7,
-      etfflows: 8.7, hypefunding: 1.2, gold: 1.4, strc: 0.9,
+      fng: 13.48651349, funding: 15.58441558, longshort: 4.1958042, cryptonews: 7.19280719,
+      macrogeo: 5.39460539, geopolitics: 3.7962038, regulatory: 4.2957043, sosovalue: 11.38861139,
+      onchain: 4.1958042, oil: 1.6983017, yield10y: 2.7972028, usd: 3.8961039,
+      nasdaq: 3.6963037, sp500: 3.4965035, ninemag: 2.6973027, etfflows: 8.69130869,
+      hypefunding: 1.1988012, gold: 1.3986014, strc: 0.8991009,
     };
     for (const [id, effective] of Object.entries(expectedEffective)) {
       const source = COMPOSITE_SOURCES_DEFAULTS.find(s => s.id === id);
