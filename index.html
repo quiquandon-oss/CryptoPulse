@@ -4885,67 +4885,34 @@ async function srcSosoValueNews(){
 // own frontend, where weight adjustments reset on every reload. Defaults match Pulse's
 // original weights exactly; only what you actually change gets overridden.
 const COMPOSITE_SOURCES_DEFAULTS=[
-  // Weights nudged from actual measured day-level correlation with next-day BTC
-  // return (12-13 real days of data — genuinely small, treat as directional
-  // hints not confident optimization). Sources with decent, intuitive-direction
-  // correlation got a modest bump; near-zero or clearly-too-early sources got a
-  // modest trim. Two sources (cryptonews -0.66, geopolitics -0.49) showed the
-  // strongest-looking numbers but were deliberately left UNCHANGED — with only
-  // 12 points and 17 sources being compared, some will look "significant" by
-  // chance alone (multiple-comparisons risk), and there's no clear mechanism
-  // for why news/geopolitics sentiment would swing that strongly-contrarian.
-  // usd was cut hard (6->2) back when Hyperliquid xyz:DXY was confirmed frozen
-  // at exactly 50 on every reading. Since fixed by switching the underlying
-  // fetch to xyz:EUR (see srcUsdFromHyperliquid) — confirmed via D1: frozen
-  // at 50 on every reading through Jul 19, transitioned Jul 20, genuine
-  // variation (44-58 range) every reading from Jul 21 onward. Weight left at
-  // 2 here as a leftover from the broken era — now that it's a working
-  // signal, this could reasonably be revisited upward.
-  // ---- 2nd correlation-informed pass (this session), now against the FULL
-  // D1 history (482 paired samples at 24h lag, vs. 12-13 points in the
-  // first pass above) — same Pearson methodology as the Worker's own
-  // /analysis endpoint, replicated directly against D1 to check this
-  // session's hypothesis that reactive/price-derived sources were dragging
-  // the whole composite. That hypothesis was WRONG for most of them:
-  // funding (r=+0.12) and longshort (r=+0.29) actually show real positive
-  // forward correlation — among the best in the whole set — so they're left
-  // untouched here rather than cut as originally planned. onchain (r=-0.07)
-  // and etfflows (r=-0.15) also turned out NOT to be the strong leading
-  // signals assumed going in — left unchanged rather than bumped up.
-  // Only 3 sources actually justified a change against real numbers:
-  //   fng: r=-0.01 (basically zero) despite being the single biggest
-  //     weight in the whole composite — cut hard.
-  //   global (Market Cap 24h): r=-0.26 — a real signal, but CONTRARIAN: a
-  //     big recent 24h move tends to partly reverse, yet this source's 0-100
-  //     score is currently read the same bullish-up direction as everything
-  //     else in the sum. Trimmed as a stopgap; the score's polarity for this
-  //     one source likely needs an actual sign flip in its scoring function,
-  //     not just a weight change — flagged for a follow-up, not done here.
-  //   usd: r=-0.22, one of the stronger measured signals, yet still sitting
-  //     at the smallest weight in the whole list (a leftover from when this
-  //     feed was confirmed broken/frozen, see prior note) — raised now that
-  //     the feed's been confirmed working since Jul 21.
-  // ninemag showed a huge r=-0.57 but on only 58 samples (it's a very
-  // recently added source) — exactly the small-sample, easy-to-overfit
-  // situation the first pass's own note already warned about, so
-  // deliberately left alone pending more data, same discipline as
-  // cryptonews/geopolitics were held to last time.
-  {id:'fng',label:'Fear & Greed Index',weight:14,confidence:1.0},
-  {id:'funding',label:'Funding Rate (BTC/ETH, Hyperliquid)',weight:15,confidence:1.0},
-  {id:'longshort',label:'Long/Short Proxy (HL funding, 5-asset avg)',weight:10,confidence:0.5},
+  // BTC source-weight recalibration, 2026-12-17.
+  // The 19 archive-observed source effective weights were reallocated using
+  // the accepted 30-day BTC market-evidence review (2026-11-17 through
+  // 2026-12-17). Values below are raw weights; effective contribution remains
+  // weight * confidence and is renormalised over sources that resolve.
+  // The 19 adjusted sources sum to 100 effective-weight units before the
+  // four retained sources are included. global, foufi, hloi and riskregime
+  // retain their previous defaults because they were not part of that
+  // 19-source allocation. This is a market-evidence-informed recalibration,
+  // not a claim that the individual coefficients are statistically optimal.
+  // SoSoValue and ETF flows are both retained at their accepted allocations;
+  // their potential overlap is documented and should be monitored.
+  {id:'fng',label:'Fear & Greed Index',weight:13.48651349,confidence:1.0},
+  {id:'funding',label:'Funding Rate (BTC/ETH, Hyperliquid)',weight:15.58441558,confidence:1.0},
+  {id:'longshort',label:'Long/Short Proxy (HL funding, 5-asset avg)',weight:8.3916084,confidence:0.5},
   {id:'global',label:'Market Cap 24h (global)',weight:6,confidence:1.0},
-  {id:'cryptonews',label:'Crypto News (CoinTelegraph)',weight:15,confidence:0.7},
-  {id:'macrogeo',label:'Macro Economy (Investing.com)',weight:8,confidence:0.7},
-  {id:'geopolitics',label:'Geopolitics (BBC World)',weight:10,confidence:0.6},
-  {id:'regulatory',label:'Crypto Regulation (CoinDesk + The Block)',weight:12,confidence:0.6},
-  {id:'sosovalue',label:'Macro News (SoSoValue)',weight:15,confidence:0.7},
-  {id:'onchain',label:'On-Chain Activity (BTC)',weight:8,confidence:0.5},
-  {id:'oil',label:'Brent Oil (Hyperliquid xyz:BRENTOIL)',weight:6,confidence:0.6},
-  {id:'yield10y',label:'10Y Treasury Yield (FRED)',weight:5,confidence:0.6},
-  {id:'usd',label:'US Dollar Strength (Hyperliquid xyz:EUR, inverted)',weight:8,confidence:0.6},
-  {id:'nasdaq',label:'Nasdaq Composite (FRED)',weight:6,confidence:0.7},
-  {id:'sp500',label:'S&P 500 (FRED)',weight:6,confidence:0.7},
-  {id:'ninemag',label:'9 Magnificent (tech/AI basket, cap-weighted)',weight:8,confidence:0.6},
+  {id:'cryptonews',label:'Crypto News (CoinTelegraph)',weight:10.27543884,confidence:0.7},
+  {id:'macrogeo',label:'Macro Economy (Investing.com)',weight:7.70657913,confidence:0.7},
+  {id:'geopolitics',label:'Geopolitics (BBC World)',weight:6.32700633,confidence:0.6},
+  {id:'regulatory',label:'Crypto Regulation (CoinDesk + The Block)',weight:7.15950717,confidence:0.6},
+  {id:'sosovalue',label:'Macro News (SoSoValue)',weight:16.26944484,confidence:0.7},
+  {id:'onchain',label:'On-Chain Activity (BTC)',weight:8.3916084,confidence:0.5},
+  {id:'oil',label:'Brent Oil (Hyperliquid xyz:BRENTOIL)',weight:2.83050283,confidence:0.6},
+  {id:'yield10y',label:'10Y Treasury Yield (FRED)',weight:4.66200467,confidence:0.6},
+  {id:'usd',label:'US Dollar Strength (Hyperliquid xyz:EUR, inverted)',weight:6.4935065,confidence:0.6},
+  {id:'nasdaq',label:'Nasdaq Composite (FRED)',weight:5.28043386,confidence:0.7},
+  {id:'sp500',label:'S&P 500 (FRED)',weight:4.995005,confidence:0.7},
+  {id:'ninemag',label:'9 Magnificent (tech/AI basket, cap-weighted)',weight:4.4955045,confidence:0.6},
   // Started low deliberately: a same-day ad-hoc backtest against 5 resolved
   // calls (Jul29-Aug5, real BTC price vs. score direction by the time of
   // Foufi's own next video) came back 2 misses, 1 uneven-horizon match, 2
@@ -4954,16 +4921,16 @@ const COMPOSITE_SOURCES_DEFAULTS=[
   // read, this app's own old 99% Track Record). Revisit via the Sentiment
   // Correlation Explorer once real history accumulates.
   {id:'foufi',label:'Foufi Daily (YouTube analyst, BTC score)',weight:6,confidence:0.4},
-  {id:'etfflows',label:'BTC ETF Flows (SoSoValue)',weight:10,confidence:0.8},
-  {id:'hypefunding',label:'HYPE Perp Funding (Hyperliquid)',weight:4,confidence:0.4},
-  {id:'gold',label:'Gold (Hyperliquid xyz:GOLD)',weight:5,confidence:0.5},
+  {id:'etfflows',label:'BTC ETF Flows (SoSoValue)',weight:10.86413586,confidence:0.8},
+  {id:'hypefunding',label:'HYPE Perp Funding (Hyperliquid)',weight:2.997003,confidence:0.4},
+  {id:'gold',label:'Gold (Hyperliquid xyz:GOLD)',weight:2.7972028,confidence:0.5},
   // Brand new, zero backtested correlation evidence yet — even more
   // uncertain than 9Mag/Foufi were at introduction (no established
   // precedent as a market-sentiment proxy the way basket equity moves
   // have). Low weight/confidence deliberately, same discipline as every
   // other new source here — revisit via the Correlation Explorer once
   // real history accumulates.
-  {id:'strc',label:'STRC (Strategy preferred, par-health proxy)',weight:5,confidence:0.35},
+  {id:'strc',label:'STRC (Strategy preferred, par-health proxy)',weight:2.56885971,confidence:0.35},
   // Added 2026-10-11 (owner decision: Hyperliquid OI first for production).
   // 24h BTC OI change confirming the 24h price move, from hourly snapshots the
   // Pulse Worker stores (GET /hl-oi, rule hloi-v1). No validated evidence yet:
@@ -5011,8 +4978,9 @@ async function srcFoufi(){
 // Default-weight versions. Changing a default = new entry here + commit;
 // reverting = git revert of that commit. Settings overrides stay per browser
 // and can be cleared with "Reset to defaults".
-const COMPOSITE_WEIGHTS_VERSION='2026-10-12-riskregime';
+const COMPOSITE_WEIGHTS_VERSION='2026-12-17-btc-30d-reweight';
 const COMPOSITE_WEIGHTS_CHANGELOG=[
+  {version:'2026-12-17-btc-30d-reweight',change:'Reweighted 19 BTC source inputs using the accepted 30-day market-evidence allocation; global, foufi, hloi and riskregime retained',reason:'Owner-approved CryptoPulseV2 forecasting subtask: BTC market-evidence-informed V1 production weight update (2026-11-17 to 2026-12-17)'},
   {version:'2026-10-11-hloi',change:'Added hloi (Hyperliquid BTC OI) at 4 / confidence 0.3; no other weight changed',reason:'Owner prioritised Hyperliquid OI for production; conservative lowest-tier start pending evidence'},
   {version:'2026-10-12-riskregime',change:'Added riskregime (Risk Regime Shock) at 4 / confidence 0.3; no other weight changed',reason:'Owner decision to integrate Risk Regime Shock in V1; overlaps existing macro sources and has no validated evidence, so lowest tier'},
 ];

@@ -25,6 +25,32 @@ describe('source registry', () => {
     expect(COMPOSITE_SOURCES_DEFAULTS.find(s => s.id === 'hloi')).toMatchObject({ weight: 4, confidence: 0.3 });
     expect(COMPOSITE_SOURCES_DEFAULTS.find(s => s.id === 'riskregime')).toMatchObject({ weight: 4, confidence: 0.3 });
   });
+  it('uses the owner-approved 2026-12-17 BTC source-weight allocation in production defaults', () => {
+    const expectedEffective = {
+      fng: 13.48651349, funding: 15.58441558, longshort: 4.1958042, cryptonews: 7.19280719,
+      macrogeo: 5.39460539, geopolitics: 3.7962038, regulatory: 4.2957043, sosovalue: 11.38861139,
+      onchain: 4.1958042, oil: 1.6983017, yield10y: 2.7972028, usd: 3.8961039,
+      nasdaq: 3.6963037, sp500: 3.4965035, ninemag: 2.6973027, etfflows: 8.69130869,
+      hypefunding: 1.1988012, gold: 1.3986014, strc: 0.8991009,
+    };
+    for (const [id, effective] of Object.entries(expectedEffective)) {
+      const source = COMPOSITE_SOURCES_DEFAULTS.find(s => s.id === id);
+      expect(source).toBeTruthy();
+      expect(source.weight * source.confidence).toBeCloseTo(effective, 5);
+    }
+    expect(Object.values(expectedEffective).reduce((a, b) => a + b, 0)).toBeCloseTo(100, 6);
+    for (const [id, expected] of Object.entries({
+      global: [6, 1], foufi: [6, 0.4], hloi: [4, 0.3], riskregime: [4, 0.3],
+    })) {
+      expect(COMPOSITE_SOURCES_DEFAULTS.find(s => s.id === id)).toMatchObject({
+        weight: expected[0], confidence: expected[1],
+      });
+    }
+  });
+  it('publishes the new production weight version', () => {
+    const version = evalInScope(extractConst('COMPOSITE_WEIGHTS_VERSION') + '\nfunction __v(){return COMPOSITE_WEIGHTS_VERSION;}', {}).__v();
+    expect(version).toBe('2026-12-17-btc-30d-reweight');
+  });
   it('every configured source has a fetch job in the composite, and no job lacks a configured source', () => {
     const src = getFullScriptSource();
     const fn = src.slice(src.indexOf('async function computeAndSyncCompositeScore'), src.indexOf('const composite=computeComposite(active);'));
