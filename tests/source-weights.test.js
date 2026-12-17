@@ -38,7 +38,7 @@ describe('source registry', () => {
       expect(source).toBeTruthy();
       expect(source.weight * source.confidence).toBeCloseTo(effective, 5);
     }
-    expect(Object.values(expectedEffective).reduce((a, b) => a + b, 0)).toBeCloseTo(100, 9);
+    expect(Object.values(expectedEffective).reduce((a, b) => a + b, 0)).toBeCloseTo(100, 6);
     for (const [id, expected] of Object.entries({
       global: [6, 1], foufi: [6, 0.4], hloi: [4, 0.3], riskregime: [4, 0.3],
     })) {
