@@ -1982,8 +1982,8 @@ function readSavedTxs(){
 async function serverBackup(){
   try{
     const d=await(await privateFetch(`${PULSE_WORKER_URL}/txs-backup`)).json();
-    if(d.ok===true&&d.found===false)return{ok:true,txs:null};
-    if(d.ok===true&&d.found===true&&Array.isArray(d.txs))return{ok:true,txs:d.txs};
+    if(d.ok===true&&d.found===false)return{ok:true,txs:null,version:d.version};
+    if(d.ok===true&&d.found===true&&Array.isArray(d.txs))return{ok:true,txs:d.txs,version:d.version};
   }catch(e){}
   return{ok:false,txs:null};
 }
@@ -2004,16 +2004,17 @@ function paintConflict(n){
   if(n!==null){$('#bcServer').textContent=`Use the server list (${n})`;$('#bcMine').textContent=`Keep this list (${state.txs.length})`;}
 }
 // The only place that writes the server backup. Each write first reads the server, and one write waits for the other.
-function backupTxs(){return backupQueue=backupQueue.then(writeBackup).catch(()=>false);}
-async function writeBackup(){
+function backupTxs(){return backupQueue=backupQueue.then(()=>writeBackup()).catch(()=>false);}
+// The server compares the version again while it writes. If another device was faster, it refuses, and this reads and compares again.
+async function writeBackup(tries=3){
   if(!goodTxs(state.txs))return false;
-  const s=await serverBackup();if(!s.ok||!goodTxs(state.txs))return false;
-  const mine=listKey(state.txs),body=JSON.stringify({txs:state.txs});
+  const s=await serverBackup();if(!s.ok||!Number.isInteger(s.version)||!goodTxs(state.txs))return false;
+  const mine=listKey(state.txs),body=JSON.stringify({txs:state.txs,version:s.version});
   if(s.txs&&listKey(s.txs)!==localStorage.getItem(BACKUP_SEEN)&&!coversAll(state.txs,s.txs)){
     conflictKey=listKey(s.txs);localStorage.setItem(BACKUP_HOLD,'1');paintConflict(s.txs.length);return false;
   }
   const r=await privateFetch(`${PULSE_WORKER_URL}/txs-backup`,{method:'POST',headers:{'Content-Type':'application/json'},body});
-  if(!(await r.json()).ok)return false;
+  const d=await r.json();if(!d.ok)return d.error==='changed'&&tries>1?writeBackup(tries-1):false;
   localStorage.setItem(BACKUP_SEEN,mine);localStorage.removeItem(BACKUP_HOLD);conflictKey=null;paintConflict(null);return true;
 }
 // Takes the server list. The list of this browser is kept aside first.

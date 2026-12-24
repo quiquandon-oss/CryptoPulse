@@ -9,7 +9,7 @@ const row = (o) => ({ date: '2026-05-08', asset: 'LINK', type: 'buy', qty: 2, pr
 async function start(saved, server, more = {}) {
   const store = { ...(saved === null ? {} : { cp2_txs: saved }), ...more }, posts = [], state = { tCcy: 'EUR', tType: 'buy', fx: 1.1, capTxOpen: new Set() };
   const localStorage = { getItem: (k) => store[k] ?? null, setItem: (k, v) => { store[k] = String(v); }, removeItem: (k) => { delete store[k]; } };
-  const fetch = async (u, o) => { if (o?.method === 'POST') { posts.push(JSON.parse(o.body).txs); server?.post?.(posts.at(-1)); return { json: async () => ({ ok: true }) }; } if (server === 'down') throw new Error('offline'); return { json: async () => (typeof server === 'function' ? server() : server) }; };
+  const fetch = async (u, o) => { if (o?.method === 'POST') { const b = JSON.parse(o.body), answer = server?.post?.(b) ?? { ok: true }; if (answer.ok) posts.push(b.txs); return { json: async () => answer }; } if (server === 'down') throw new Error('offline'); const d = await (typeof server === 'function' ? server() : server); return { json: async () => ({ version: 0, ...d }) }; };
   const code = cut('const LOGIN_KEY=', '// A complete list: each row') + cut('function goodDay(', '\n  meta(){') + '\n};\n' + cut('async function init(){', '  setCcy(state.ccy)') + '\n}\n' + cut('async function saveDca(){', '/* ---- chart detail modal') + '\nreturn {LS,init,saveDca,afterLogin};';
   const none = () => {}, field = { '#d_asset': 'LINK', '#d_qty': '3', '#d_price': '10', '#d_date': '2026-06-01', '#d_account': 'Revolut' }, names = ['state', 'localStorage', 'fetch', 'PULSE_WORKER_URL', 'APP_SECRET', 'META', 'PRICE_HISTORY', 'hydrate', 'SEED_TXS', '$', 'toast', 'buildMobileNav', 'wire', 'paintNav', 'wireSwipeNav', 'wireManualNewsPanel', 'fxOnLive', 'uid', 'NOW', 'FX0', 'preview', 'render', 'setView'];
   const app = new Function(...names, code)(state, localStorage, fetch, '', '', {}, {}, (x) => x, [], (k) => (field[k] ? { value: field[k] } : null), none, none, none, none, none, none, async () => 1.1, () => 'new', () => '2026-06-01', 1.1, none, none, none);
@@ -106,7 +106,7 @@ describe('after a login', () => {
 
 describe('two devices with the same login', () => {
   // One server for all devices. It keeps every list, as the real one keeps the last ten.
-  const shared = (first) => { const s = { lists: [first] }; s.read = () => ({ ok: true, found: true, txs: JSON.parse(JSON.stringify(s.lists.at(-1))) }); s.read.post = (l) => s.lists.push(JSON.parse(JSON.stringify(l))); return s; };
+  const shared = (first) => { const s = { lists: [first], refused: 0 }; s.read = async () => { const d = { ok: true, found: true, version: s.lists.length, txs: JSON.parse(JSON.stringify(s.lists.at(-1))) }; await s.gate?.(); return d; }; s.read.post = (b) => { if (b.version !== s.lists.length) { s.refused++; return { ok: false, error: 'changed' }; } s.lists.push(JSON.parse(JSON.stringify(b.txs))); return { ok: true }; }; return s; };
   const open = async (s, saved) => { const a = await start(saved, s.read); a.edit = async (f) => { f(a.state.txs); a.LS.save(); await wait(); await wait(); }; return a; };
   const BASE = [...GOOD, ...OTHER], NEW = row({ date: '2026-06-02', asset: 'ETH' });
   it('an old open page cannot replace the new purchase of the other device', async () => {
@@ -115,6 +115,17 @@ describe('two devices with the same login', () => {
     for (const change of [(l) => { l[0].qty = 5; }, (l) => l.push(row({ asset: 'HYPE' })), (l) => l.pop()]) await A.edit(change);
     expect(s.lists).toHaveLength(n); expect(s.lists.at(-1)).toContainEqual(NEW);
     expect(JSON.parse(A.store.cp2_txs)[0].qty).toBe(5); expect(A.store.cp2_backup_hold).toBe('1');
+  });
+  it('two devices that read the same list at the same moment: one is refused, and both lists stay', async () => {
+    const s = shared(BASE), A = await open(s, JSON.stringify(BASE)), B = await open(s, JSON.stringify(BASE)), n = s.lists.length;
+    // Both reads must be done before one of the two may write.
+    let reads = 0, go; const both = new Promise((r) => { go = r; }); s.gate = () => { if (++reads === 2) go(); return both; };
+    B.state.txs.push(NEW); A.state.txs[0].qty = 5; B.LS.save(); A.LS.save(); for (let i = 0; i < 6; i++) await wait();
+    expect(s.refused).toBe(1); expect(s.lists).toHaveLength(n + 1); expect(s.lists.at(-1)).toEqual(B.state.txs);
+    expect(JSON.parse(A.store.cp2_txs)[0].qty).toBe(5); expect(A.store.cp2_backup_hold).toBe('1'); expect(B.store.cp2_backup_hold).toBeUndefined();
+  });
+  it('writes nothing when the server gives no version', async () => {
+    const a = await start(JSON.stringify(OTHER), { ...NONE, version: undefined }); expect(a.posts).toHaveLength(0);
   });
   it('one device can still add, change and delete, also many times at once', async () => {
     const s = shared(BASE), A = await open(s, JSON.stringify(BASE));
