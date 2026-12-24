@@ -1925,7 +1925,29 @@ const state={txs:[],prices:{},fx:FX0,ccy:'USD',view:'dashboard',coin:'ALL',range
   radar:{coin:'BTC',cache:{}}};
 
 /* ---- storage ---- */
-const LS={load(){try{const t=localStorage.getItem('cp2_txs');state.txs=t?JSON.parse(t):null;
+// The same rule as the server. An empty or damaged list counts as missing: it is never used and never saved as a backup.
+function goodTxs(x){return Array.isArray(x)&&x.length>0&&x.every(t=>t&&typeof t.asset==='string'&&typeof t.date==='string'&&(t.type==='buy'||t.type==='sell')&&typeof t.qty==='number'&&t.qty>0);}
+function readSavedTxs(){
+  const raw=localStorage.getItem('cp2_txs');let x=null;
+  try{x=JSON.parse(raw);}catch(e){}
+  if(goodTxs(x))return x;
+  // A damaged list is kept aside, so a person can still look at it.
+  if(raw&&raw!=='[]'&&raw!=='null')try{localStorage.setItem('cp2_txs_damaged',raw);}catch(e){}
+  return null;
+}
+async function readServerTxs(){
+  try{
+    const r=await fetch(`${PULSE_WORKER_URL}/txs-backup`,{headers:{'X-App-Secret':APP_SECRET}});
+    const d=await r.json();
+    return d.ok&&d.found&&goodTxs(d.txs)?d.txs:null;
+  }catch(e){return null;}
+}
+// The only place that writes the server backup.
+async function backupTxs(){
+  if(!goodTxs(state.txs)||state.usedFallbackSeed)return false;
+  try{const r=await fetch(`${PULSE_WORKER_URL}/txs-backup`,{method:'POST',headers:{'Content-Type':'application/json','X-App-Secret':APP_SECRET},body:JSON.stringify({txs:state.txs})});return !!(await r.json()).ok;}catch(e){return false;}
+}
+const LS={load(){try{state.txs=readSavedTxs();
   const m=localStorage.getItem('cp2_meta');if(m)Object.assign(META,JSON.parse(m));
   const c=localStorage.getItem('cp2_ccy');if(c)state.ccy=c;
   const rd=localStorage.getItem('cp2_radar');if(rd){try{Object.assign(state.radar,JSON.parse(rd));}catch(e){}}
@@ -1940,9 +1962,7 @@ const LS={load(){try{const t=localStorage.getItem('cp2_txs');state.txs=t?JSON.pa
     // every real change. Never blocks, never surfaces an error to the
     // user (localStorage already succeeded, that's the primary store —
     // this is a safety net, its own failure shouldn't interrupt anything).
-    // Never for an empty list, or while the saved list could not be found: that would push the good backups out.
-    if(!state.txs.length||state.usedFallbackSeed)return;
-    fetch(`${PULSE_WORKER_URL}/txs-backup`,{method:'POST',headers:{'Content-Type':'application/json','X-App-Secret':APP_SECRET},body:JSON.stringify({txs:state.txs})}).catch(()=>{});
+    backupTxs();
   },
   meta(){localStorage.setItem('cp2_meta',JSON.stringify(META));},
   ccy(){localStorage.setItem('cp2_ccy',state.ccy);},
@@ -6896,13 +6916,10 @@ function wire(){
   $('#importFile').onchange=e=>{const f=e.target.files[0];if(!f)return;const rd=new FileReader();rd.onload=()=>{try{const j=JSON.parse(rd.result);state.txs=j.txs||[];if(j.meta)Object.assign(META,j.meta);LS.save();LS.meta();render();toast('Imported');}catch(err){toast('Invalid file');}};rd.readAsText(f);};
   $('#sReset').onclick=async()=>{
     if(!confirm('Replace the transactions in this browser with the last server backup?'))return;
-    try{
-      const r=await fetch(`${PULSE_WORKER_URL}/txs-backup`,{headers:{'X-App-Secret':APP_SECRET}});
-      const d=await r.json();
-      if(!(d.ok&&d.found&&Array.isArray(d.txs)&&d.txs.length))throw new Error('no backup');
-      state.txs=d.txs;state.usedFallbackSeed=false;$('#fallbackSeedWarning').classList.add('hidden');
-      localStorage.setItem('cp2_txs',JSON.stringify(state.txs));render();toast(`✓ Restored ${d.txs.length} transactions`);
-    }catch(e){toast('The server backup could not be read. Nothing was changed.');}
+    const txs=await readServerTxs();
+    if(!txs)return toast('The server backup could not be read. Nothing was changed.');
+    state.txs=txs;state.usedFallbackSeed=false;$('#fallbackSeedWarning').classList.add('hidden');
+    localStorage.setItem('cp2_txs',JSON.stringify(txs));render();toast(`✓ Restored ${txs.length} transactions`);
   };
   // CSV import
   $('#csvImportBtn').onclick=()=>$('#csvImportFile').click();
@@ -11103,12 +11120,7 @@ async function init(){LS.load();buildMobileNav();wire();paintNav();wireSwipeNav(
     // reverted to a June 26 build-time snapshot, six weeks of real
     // transactions vanished with zero warning). Only fall all the way
     // back to SEED_TXS if the server backup is also unreachable or empty.
-    let recovered=null;
-    try{
-      const r=await fetch(`${PULSE_WORKER_URL}/txs-backup`,{headers:{'X-App-Secret':APP_SECRET}});
-      const d=await r.json();
-      if(d.ok&&d.found&&Array.isArray(d.txs)&&d.txs.length)recovered=d.txs;
-    }catch(e){/* server backup unreachable — fall through to SEED_TXS below, same as before this fix existed */}
+    const recovered=await readServerTxs();
     if(recovered){state.txs=recovered;state.recoveredFromBackup=true;LS.save();}
     else{state.txs=hydrate(SEED_TXS);state.usedFallbackSeed=true;}
   }
@@ -11129,8 +11141,7 @@ async function init(){LS.load();buildMobileNav();wire();paintNav();wireSwipeNav(
     try{
       const lastBackup=parseInt(localStorage.getItem('cp2_last_backup')||'0',10);
       if(Date.now()-lastBackup>=12*3600000){
-        fetch(`${PULSE_WORKER_URL}/txs-backup`,{method:'POST',headers:{'Content-Type':'application/json','X-App-Secret':APP_SECRET},body:JSON.stringify({txs:state.txs})})
-          .then(r=>r.json()).then(d=>{if(d&&d.ok)localStorage.setItem('cp2_last_backup',String(Date.now()));}).catch(()=>{});
+        backupTxs().then(ok=>{if(ok)localStorage.setItem('cp2_last_backup',String(Date.now()));});
       }
     }catch(e){}
   }
