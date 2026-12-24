@@ -10,10 +10,10 @@ async function start(saved, server, more = {}) {
   const store = { ...(saved === null ? {} : { cp2_txs: saved }), ...more }, posts = [], state = { tCcy: 'EUR', tType: 'buy', fx: 1.1, capTxOpen: new Set() };
   const localStorage = { getItem: (k) => store[k] ?? null, setItem: (k, v) => { store[k] = String(v); }, removeItem: (k) => { delete store[k]; } };
   const fetch = async (u, o) => { if (o?.method === 'POST') { posts.push(JSON.parse(o.body).txs); return { json: async () => ({ ok: true }) }; } if (server === 'down') throw new Error('offline'); return { json: async () => (typeof server === 'function' ? server() : server) }; };
-  const code = cut('const LOGIN_KEY=', '// A complete list: each row') + cut('function goodDay(', '\n  meta(){') + '\n};\n' + cut('async function init(){', '  setCcy(state.ccy)') + '\n}\n' + cut('async function saveDca(){', '/* ---- chart detail modal') + '\nreturn {LS,init,saveDca};';
+  const code = cut('const LOGIN_KEY=', '// A complete list: each row') + cut('function goodDay(', '\n  meta(){') + '\n};\n' + cut('async function init(){', '  setCcy(state.ccy)') + '\n}\n' + cut('async function saveDca(){', '/* ---- chart detail modal') + '\nreturn {LS,init,saveDca,afterLogin};';
   const none = () => {}, field = { '#d_asset': 'LINK', '#d_qty': '3', '#d_price': '10', '#d_date': '2026-06-01', '#d_account': 'Revolut' }, names = ['state', 'localStorage', 'fetch', 'PULSE_WORKER_URL', 'APP_SECRET', 'META', 'PRICE_HISTORY', 'hydrate', 'SEED_TXS', '$', 'toast', 'buildMobileNav', 'wire', 'paintNav', 'wireSwipeNav', 'wireManualNewsPanel', 'fxOnLive', 'uid', 'NOW', 'FX0', 'preview', 'render', 'setView'];
   const app = new Function(...names, code)(state, localStorage, fetch, '', '', {}, {}, (x) => x, [], (k) => (field[k] ? { value: field[k] } : null), none, none, none, none, none, none, async () => 1.1, () => 'new', () => '2026-06-01', 1.1, none, none, none);
-  await app.init(); await new Promise((r) => setTimeout(r)); return { state, store, posts, LS: app.LS, saveDca: app.saveDca };
+  await app.init(); await new Promise((r) => setTimeout(r)); return { state, store, posts, LS: app.LS, saveDca: app.saveDca, afterLogin: app.afterLogin };
 }
 
 describe('embedded purchases', () => {
@@ -26,6 +26,7 @@ describe('embedded purchases', () => {
   });
 });
 
+const NONE = { ok: true, found: false };
 const BAD = { nothing: null, empty: '[]', null: 'null', 'broken text': '[{"date":', 'an object': '{"a":1}', 'a bad row': JSON.stringify([...OTHER, { asset: 'BTC' }]), 'a zero quantity': JSON.stringify([{ ...OTHER[0], qty: 0 }]), 'a null row': '[null]' };
 for (const [k, o] of Object.entries({ 'no price': { price: undefined }, 'a null price': { price: null }, 'a price as text': { price: '9' }, 'a negative price': { price: -1 }, 'another currency': { ccy: 'IDR' }, 'a bad day': { date: '2026-02-30' }, 'a day as text': { date: 'May 8, 2026' }, 'no coin': { asset: '' } })) BAD[k] = JSON.stringify([...OTHER, row(o)]);
 BAD['an endless price'] = JSON.stringify([row()]).replace('"price":9', '"price":1e999');
@@ -43,19 +44,25 @@ describe('the start of the page', () => {
       }
     });
   }
-  it('keeps and backs up a good list', async () => {
-    const { state, posts, store } = await start(JSON.stringify(OTHER), { ok: true, found: true, txs: GOOD });
-    expect(state.txs).toEqual(OTHER); expect(posts).toEqual([OTHER]); expect(Number(store.cp2_last_backup)).toBeGreaterThan(0);
+  it('backs up a good list when no purchase of the server is lost', async () => {
+    for (const txs of [OTHER, [...OTHER, ...GOOD]]) for (const server of [NONE, { ok: true, found: true, txs: OTHER }]) {
+      const { state, posts, store } = await start(JSON.stringify(txs), server); expect(state.txs).toEqual(txs); expect(posts).toEqual([txs]); expect(Number(store.cp2_last_backup)).toBeGreaterThan(0);
+    }
+  });
+  it('changes nothing when the lists differ or the server gives no clear answer', async () => {
+    for (const server of [{ ok: true, found: true, txs: GOOD }, { ok: true, found: true, txs: [...OTHER, ...OTHER] }, { ok: true, found: true, txs: [row({ asset: 'BTC', date: '2026-05-09', qty: 1, price: 8 })] }, 'down', { ok: false }]) {
+      const { state, posts, store } = await start(JSON.stringify(OTHER), server); expect(posts).toHaveLength(0); expect(state.txs).toEqual(OTHER); expect(JSON.parse(store.cp2_txs)).toEqual(OTHER);
+    }
   });
   it('accepts an old row without a currency', async () => {
-    const list = JSON.parse(JSON.stringify([row({ ccy: undefined })])); const { state, posts } = await start(JSON.stringify(list), 'down'); expect(state.txs).toEqual(list); expect(posts).toEqual([list]);
+    const list = JSON.parse(JSON.stringify([row({ ccy: undefined })])); const { state, posts } = await start(JSON.stringify(list), NONE); expect(state.txs).toEqual(list); expect(posts).toEqual([list]);
   });
   it('accepts a reward with the price 0', async () => {
     const list = [row({ price: 0, isReward: true })]; const { state } = await start(JSON.stringify(list), 'down'); expect(state.txs).toEqual(list);
   });
 });
 
-const wait = () => new Promise((r) => setTimeout(r)), NONE = { ok: true, found: false };
+const wait = () => new Promise((r) => setTimeout(r));
 describe('a purchase after an empty start', () => {
   const byHand = async (a) => { await a.saveDca(); await wait(); }, byFile = async (a) => { a.state.txs.push(row({ id: 'f' })); a.LS.save(); await wait(); };
   for (const [name, add] of [['added by hand', byHand], ['from a file', byFile]]) {
@@ -67,7 +74,8 @@ describe('a purchase after an empty start', () => {
       let up = false; const a = await start(null, () => { if (!up) throw new Error('offline'); return { ok: true, found: true, txs: [...GOOD, ...OTHER] }; });
       await add(a); expect(a.posts).toHaveLength(0); // the server is still down
       up = true; a.LS.save(); await wait(); expect(a.posts).toHaveLength(0); expect(a.store.cp2_backup_hold).toBe('1');
-      a.state.txs.push(row({ id: 'g' })); a.LS.save(); await wait(); expect(a.posts).toHaveLength(1); expect(a.posts[0]).toHaveLength(2);
+      a.state.txs.push(row({ id: 'g' }), row({ id: 'h' })); a.LS.save(); await wait(); expect(a.posts).toHaveLength(0); // longer, but not the same purchases
+      a.state.txs.push(...OTHER); a.LS.save(); await wait(); expect(a.posts).toHaveLength(1);
     });
   }
   it('keeps the hold after a reload', async () => {
@@ -79,10 +87,27 @@ describe('a purchase after an empty start', () => {
   });
 });
 
+describe('after a login', () => {
+  const LOCKED = { ok: false, error: 'login_needed' };
+  const run = async (saved, list) => { let open = false; const a = await start(saved, () => (open ? { ok: true, found: true, txs: list } : LOCKED)); expect(a.posts).toHaveLength(0); open = true; return a; };
+  it('an empty browser gets the server list and writes nothing', async () => {
+    const a = await run(null, GOOD); await a.afterLogin(); expect(a.state.txs).toEqual(GOOD); expect(a.posts).toHaveLength(0); expect(a.store.cp2_backup_hold).toBeUndefined();
+  });
+  it('an old or different list never replaces the server list, with the same count, more rows or fewer rows', async () => {
+    for (const mine of [OTHER, [...OTHER, ...OTHER, ...OTHER]]) for (const server of [GOOD, [...GOOD, ...OTHER, ...GOOD, ...GOOD]]) {
+      const a = await run(JSON.stringify(mine), server); await a.afterLogin(); a.LS.save(); await wait();
+      expect(a.posts).toHaveLength(0); expect(a.state.txs).toEqual(mine); expect(a.store.cp2_backup_hold).toBe('1');
+    }
+  });
+  it('a purchase by hand after an empty start does not replace a list of one other purchase', async () => {
+    const a = await run(null, OTHER); await a.saveDca(); await wait(); await a.afterLogin(); expect(a.posts).toHaveLength(0); expect(a.state.txs).toHaveLength(1);
+  });
+});
+
 describe('the private routes', () => {
   it('are used in one way only, which sends the login', () => {
     for (const route of ['txs-backup', 'portfolio-log', 'portfolio-history']) for (const [, name] of HTML.matchAll(new RegExp('(\\w+)\\(`\\$\\{PULSE_WORKER_URL\\}/' + route, 'g'))) expect(name).toBe('privateFetch');
-    expect(HTML.match(/privateFetch\(`/g).length).toBe(6);
+    expect(HTML.match(/privateFetch\(`/g).length).toBe(5);
   });
   it('send a valid login, and a refusal ends it and asks for a new one', async () => {
     const run = async (login, status) => {

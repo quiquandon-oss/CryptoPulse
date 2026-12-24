@@ -286,6 +286,13 @@ const SEED_TXS=[];
       <span class="text-sm"><strong>Log in</strong> to load and save your private data.</span>
       <button id="pkBannerBtn" class="text-sm font-medium bg-panel2 hover:bg-line border border-line rounded-lg px-3 py-2 transition">Log in</button>
     </div>
+    <div id="backupConflict" class="hidden mb-5 rounded-2xl border border-line bg-panel p-4 space-y-3">
+      <p class="text-sm"><strong>This browser and the server have different purchase lists.</strong> Nothing was changed. Which one is right?</p>
+      <div class="flex flex-wrap gap-2">
+        <button id="bcServer" class="text-sm font-medium bg-panel2 hover:bg-line border border-line rounded-lg px-3 py-2 transition"></button>
+        <button id="bcMine" class="text-sm font-medium bg-panel2 hover:bg-line border border-line rounded-lg px-3 py-2 transition"></button>
+      </div>
+    </div>
     <div id="fallbackSeedWarning" class="hidden mb-5 rounded-2xl border border-down/40 bg-down/10 p-4 flex items-start gap-3">
       <span class="text-down text-lg leading-none mt-0.5">⚠</span>
       <div class="text-sm">
@@ -1971,32 +1978,46 @@ function readSavedTxs(){
   if(raw&&raw!=='[]'&&raw!=='null')try{localStorage.setItem('cp2_txs_damaged',raw);}catch(e){}
   return null;
 }
-async function readServerTxs(){
-  try{
-    const r=await privateFetch(`${PULSE_WORKER_URL}/txs-backup`);
-    const d=await r.json();
-    return d.ok&&d.found&&goodTxs(d.txs)?d.txs:null;
-  }catch(e){return null;}
-}
-// After a start with an empty list, a new list can be only one purchase. Until the server says that it has no longer backup,
-// nothing is written. The hold stays after a reload. "Restore from server backup" ends it.
-const BACKUP_HOLD='cp2_backup_hold';
-async function holdAllows(n){
+// The server list as it is: {ok:false} when the server gives no clear answer, txs null when it has no backup.
+async function serverBackup(){
   try{
     const d=await(await privateFetch(`${PULSE_WORKER_URL}/txs-backup`)).json();
-    if(d.ok!==true)return false;
-    if(d.found===false||(d.found===true&&Array.isArray(d.txs)&&d.txs.length<=n))return true;
-    if(d.found===true)toast('Not backed up: the server has a longer list. Use Restore from server backup.');
+    if(d.ok===true&&d.found===false)return{ok:true,txs:null};
+    if(d.ok===true&&d.found===true&&Array.isArray(d.txs))return{ok:true,txs:d.txs};
   }catch(e){}
-  return false;
+  return{ok:false,txs:null};
 }
-// The only place that writes the server backup.
-async function backupTxs(){
+async function readServerTxs(){const s=await serverBackup();return s.ok&&goodTxs(s.txs)?s.txs:null;}
+// True when each purchase of the server is also in this list, so nothing is lost when this list replaces it.
+function coversAll(mine,server){
+  const key=t=>t?[t.date,t.asset,t.type,t.qty,t.price,t.ccy??'USD',t.acct||'Other'].join('|'):'',left={};
+  for(const t of mine)left[key(t)]=(left[key(t)]||0)+1;
+  return server.every(t=>left[key(t)]-->0);
+}
+// The hold: after an empty start, or when the two lists differ, nothing is written before the check above is good or the
+// owner has chosen a list. It stays after a reload.
+const BACKUP_HOLD='cp2_backup_hold';
+function paintConflict(n){
+  const e=$('#backupConflict');if(!e)return;e.classList.toggle('hidden',n===null);
+  if(n!==null){$('#bcServer').textContent=`Use the server list (${n})`;$('#bcMine').textContent=`Keep this list (${state.txs.length})`;}
+}
+// The only place that writes the server backup. "check" is true at the start of the page and after a login: this list can be old.
+async function backupTxs(check){
   if(!goodTxs(state.txs))return false;
-  if(localStorage.getItem(BACKUP_HOLD)){if(!await holdAllows(state.txs.length)||!goodTxs(state.txs))return false;localStorage.removeItem(BACKUP_HOLD);}
+  if(check||localStorage.getItem(BACKUP_HOLD)){
+    const s=await serverBackup();if(!s.ok||!goodTxs(state.txs))return false;
+    if(s.txs&&!coversAll(state.txs,s.txs)){localStorage.setItem(BACKUP_HOLD,'1');paintConflict(s.txs.length);return false;}
+    localStorage.removeItem(BACKUP_HOLD);paintConflict(null);
+  }
   try{const r=await privateFetch(`${PULSE_WORKER_URL}/txs-backup`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({txs:state.txs})});return !!(await r.json()).ok;}catch(e){return false;}
 }
-const PK_TEXT={setup_closed:'There is no setup code on the server.',wrong_code:'The setup code is not correct.',unknown_passkey:'This passkey is not known. Create it first.',too_many_passkeys:'There are already 5 passkeys.',try_later:'Too many tries. Wait one minute.',old_challenge:'This took too long. Try again.'};
+// Takes the server list. The list of this browser is kept aside first.
+function useServerTxs(txs){
+  if(goodTxs(state.txs))localStorage.setItem('cp2_txs_before_restore',JSON.stringify(state.txs));
+  state.txs=txs;state.usedFallbackSeed=false;localStorage.removeItem(BACKUP_HOLD);localStorage.setItem('cp2_txs',JSON.stringify(txs));paintConflict(null);
+  const w=$('#fallbackSeedWarning');if(w)w.classList.add('hidden');
+}
+const PK_TEXT={setup_closed:'There is no setup code on the server.',wrong_code:'The setup code is not correct.',code_used:'This setup code was already used. Make a new one.',unknown_passkey:'This passkey is not known. Create it first.',too_many_passkeys:'There are already 5 passkeys.',try_later:'Too many tries. Wait one minute.',old_challenge:'This took too long. Try again.'};
 async function passkeyCall(step,body){
   const r=await fetch(`${PULSE_WORKER_URL}/passkey/${step}`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body||{})}),d=await r.json();
   if(!d.ok)throw new Error(PK_TEXT[d.error]||'The login was refused.');return d;
@@ -2017,11 +2038,11 @@ async function passkey(step,code){
   }catch(e){toast(e.name==='NotAllowedError'?'The passkey was cancelled.':e.message||'The login did not work.');}
   finally{pkBusy=false;}
 }
-// An empty browser gets the list of the server. A good list of this browser goes to the server, with the usual rules.
+// An empty browser gets the list of the server. If this browser has a list, the server is read first: different lists are never replaced alone.
 async function afterLogin(){
-  if(goodTxs(state.txs)){await backupTxs();render();return;}
+  if(goodTxs(state.txs)){await backupTxs(true);render();return;}
   const txs=await readServerTxs();if(!txs)return;
-  state.txs=txs;localStorage.removeItem(BACKUP_HOLD);LS.save();render();toast(`✓ Restored ${txs.length} transactions`);
+  useServerTxs(txs);render();toast(`✓ Restored ${txs.length} transactions`);
 }
 const LS={load(){try{state.txs=readSavedTxs();
   const m=localStorage.getItem('cp2_meta');if(m)Object.assign(META,JSON.parse(m));
@@ -6995,9 +7016,11 @@ function wire(){
     if(!confirm('Replace the transactions in this browser with the last server backup?'))return;
     const txs=await readServerTxs();
     if(!txs)return toast('The server backup could not be read. Nothing was changed.');
-    state.txs=txs;state.usedFallbackSeed=false;localStorage.removeItem(BACKUP_HOLD);$('#fallbackSeedWarning').classList.add('hidden');
-    localStorage.setItem('cp2_txs',JSON.stringify(txs));render();toast(`✓ Restored ${txs.length} transactions`);
+    useServerTxs(txs);render();toast(`✓ Restored ${txs.length} transactions`);
   };
+  // two different lists
+  $('#bcServer').onclick=()=>$('#sReset').onclick();
+  $('#bcMine').onclick=async()=>{if(!confirm('Replace the server list with the list of this browser?'))return;localStorage.removeItem(BACKUP_HOLD);paintConflict(null);toast(await backupTxs()?'✓ This list is saved on the server':'The server did not save it. Try again.');};
   // private login
   $('#pkLogin').onclick=$('#pkBannerBtn').onclick=()=>passkey('login');
   $('#pkForm').onsubmit=e=>{e.preventDefault();const c=$('#pkCode'),code=c.value.trim();c.value='';if(!code)return toast('Enter the setup code first.');passkey('register',code);};
@@ -11223,7 +11246,7 @@ async function init(){LS.load();buildMobileNav();wire();paintNav();wireSwipeNav(
     try{
       const lastBackup=parseInt(localStorage.getItem('cp2_last_backup')||'0',10);
       if(Date.now()-lastBackup>=12*3600000){
-        backupTxs().then(ok=>{if(ok)localStorage.setItem('cp2_last_backup',String(Date.now()));});
+        backupTxs(true).then(ok=>{if(ok)localStorage.setItem('cp2_last_backup',String(Date.now()));});
       }
     }catch(e){}
   }
