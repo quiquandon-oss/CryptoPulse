@@ -9,7 +9,7 @@ const row = (o) => ({ date: '2026-05-08', asset: 'LINK', type: 'buy', qty: 2, pr
 async function start(saved, server, more = {}) {
   const store = { ...(saved === null ? {} : { cp2_txs: saved }), ...more }, posts = [], state = { tCcy: 'EUR', tType: 'buy', fx: 1.1, capTxOpen: new Set() };
   const localStorage = { getItem: (k) => store[k] ?? null, setItem: (k, v) => { store[k] = String(v); }, removeItem: (k) => { delete store[k]; } };
-  const fetch = async (u, o) => { if (o?.method === 'POST') { posts.push(JSON.parse(o.body).txs); return { json: async () => ({ ok: true }) }; } if (server === 'down') throw new Error('offline'); return { json: async () => (typeof server === 'function' ? server() : server) }; };
+  const fetch = async (u, o) => { if (o?.method === 'POST') { posts.push(JSON.parse(o.body).txs); server?.post?.(posts.at(-1)); return { json: async () => ({ ok: true }) }; } if (server === 'down') throw new Error('offline'); return { json: async () => (typeof server === 'function' ? server() : server) }; };
   const code = cut('const LOGIN_KEY=', '// A complete list: each row') + cut('function goodDay(', '\n  meta(){') + '\n};\n' + cut('async function init(){', '  setCcy(state.ccy)') + '\n}\n' + cut('async function saveDca(){', '/* ---- chart detail modal') + '\nreturn {LS,init,saveDca,afterLogin};';
   const none = () => {}, field = { '#d_asset': 'LINK', '#d_qty': '3', '#d_price': '10', '#d_date': '2026-06-01', '#d_account': 'Revolut' }, names = ['state', 'localStorage', 'fetch', 'PULSE_WORKER_URL', 'APP_SECRET', 'META', 'PRICE_HISTORY', 'hydrate', 'SEED_TXS', '$', 'toast', 'buildMobileNav', 'wire', 'paintNav', 'wireSwipeNav', 'wireManualNewsPanel', 'fxOnLive', 'uid', 'NOW', 'FX0', 'preview', 'render', 'setView'];
   const app = new Function(...names, code)(state, localStorage, fetch, '', '', {}, {}, (x) => x, [], (k) => (field[k] ? { value: field[k] } : null), none, none, none, none, none, none, async () => 1.1, () => 'new', () => '2026-06-01', 1.1, none, none, none);
@@ -104,9 +104,34 @@ describe('after a login', () => {
   });
 });
 
+describe('two devices with the same login', () => {
+  // One server for all devices. It keeps every list, as the real one keeps the last ten.
+  const shared = (first) => { const s = { lists: [first] }; s.read = () => ({ ok: true, found: true, txs: JSON.parse(JSON.stringify(s.lists.at(-1))) }); s.read.post = (l) => s.lists.push(JSON.parse(JSON.stringify(l))); return s; };
+  const open = async (s, saved) => { const a = await start(saved, s.read); a.edit = async (f) => { f(a.state.txs); a.LS.save(); await wait(); await wait(); }; return a; };
+  const BASE = [...GOOD, ...OTHER], NEW = row({ date: '2026-06-02', asset: 'ETH' });
+  it('an old open page cannot replace the new purchase of the other device', async () => {
+    const s = shared(BASE), A = await open(s, JSON.stringify(BASE)), B = await open(s, JSON.stringify(BASE));
+    await B.edit((l) => l.push(NEW)); expect(s.lists.at(-1)).toContainEqual(NEW); const n = s.lists.length;
+    for (const change of [(l) => { l[0].qty = 5; }, (l) => l.push(row({ asset: 'HYPE' })), (l) => l.pop()]) await A.edit(change);
+    expect(s.lists).toHaveLength(n); expect(s.lists.at(-1)).toContainEqual(NEW);
+    expect(JSON.parse(A.store.cp2_txs)[0].qty).toBe(5); expect(A.store.cp2_backup_hold).toBe('1');
+  });
+  it('one device can still add, change and delete, also many times at once', async () => {
+    const s = shared(BASE), A = await open(s, JSON.stringify(BASE));
+    await A.edit((l) => l.push(NEW)); await A.edit((l) => { l[0].qty = 5; }); await A.edit((l) => l.splice(1, 1));
+    expect(s.lists.at(-1)).toEqual(A.state.txs); expect(A.state.txs).toHaveLength(2);
+    A.state.txs.push(row({ qty: 8 })); A.LS.save(); A.state.txs.pop(); A.LS.save(); A.state.txs[0].qty = 6; A.LS.save(); for (let i = 0; i < 6; i++) await wait();
+    expect(s.lists.at(-1)).toEqual(A.state.txs); expect(A.store.cp2_backup_hold).toBeUndefined();
+  });
+  it('an emptied browser forgets what it knew', async () => {
+    const s = shared(BASE), A = await open(s, JSON.stringify(BASE)), seen = A.store.cp2_backup_seen; expect(seen).toBeTruthy();
+    const b = await start('[]', { ok: false }, { cp2_backup_seen: seen }); expect(b.store.cp2_backup_seen).toBeUndefined();
+  });
+});
+
 describe('the private routes', () => {
   it('are used in one way only, which sends the login', () => {
-    for (const route of ['txs-backup', 'portfolio-log', 'portfolio-history']) for (const [, name] of HTML.matchAll(new RegExp('(\\w+)\\(`\\$\\{PULSE_WORKER_URL\\}/' + route, 'g'))) expect(name).toBe('privateFetch');
+    for (const route of ['txs-backup', 'portfolio-log', 'portfolio-history']) for (const [, name] of HTML.matchAll(new RegExp('\\b(\\w+)\\(`\\$\\{PULSE_WORKER_URL\\}/' + route, 'g'))) expect(name).toBe('privateFetch');
     expect(HTML.match(/privateFetch\(`/g).length).toBe(5);
   });
   it('send a valid login, and a refusal ends it and asks for a new one', async () => {

@@ -1988,33 +1988,38 @@ async function serverBackup(){
   return{ok:false,txs:null};
 }
 async function readServerTxs(){const s=await serverBackup();return s.ok&&goodTxs(s.txs)?s.txs:null;}
+const rowKey=t=>t?[t.date,t.asset,t.type,t.qty,t.price,t.ccy??'USD',t.acct||'Other'].join('|'):'',listKey=l=>l.map(rowKey).sort().join('\n');
 // True when each purchase of the server is also in this list, so nothing is lost when this list replaces it.
 function coversAll(mine,server){
-  const key=t=>t?[t.date,t.asset,t.type,t.qty,t.price,t.ccy??'USD',t.acct||'Other'].join('|'):'',left={};
-  for(const t of mine)left[key(t)]=(left[key(t)]||0)+1;
-  return server.every(t=>left[key(t)]-->0);
+  const left={};for(const t of mine)left[rowKey(t)]=(left[rowKey(t)]||0)+1;
+  return server.every(t=>left[rowKey(t)]-->0);
 }
-// The hold: after an empty start, or when the two lists differ, nothing is written before the check above is good or the
-// owner has chosen a list. It stays after a reload.
-const BACKUP_HOLD='cp2_backup_hold';
+// BACKUP_SEEN is the server list that this browser knows: the last one it read as equal, took or wrote. When the server still
+// has that list, a change here is new and may be written. When another device changed it, this list is old.
+// BACKUP_HOLD stays after a reload while the two lists differ, so the question comes back.
+const BACKUP_HOLD='cp2_backup_hold',BACKUP_SEEN='cp2_backup_seen';
+let conflictKey=null,backupQueue=Promise.resolve();
 function paintConflict(n){
   const e=$('#backupConflict');if(!e)return;e.classList.toggle('hidden',n===null);
   if(n!==null){$('#bcServer').textContent=`Use the server list (${n})`;$('#bcMine').textContent=`Keep this list (${state.txs.length})`;}
 }
-// The only place that writes the server backup. "check" is true at the start of the page and after a login: this list can be old.
-async function backupTxs(check){
+// The only place that writes the server backup. Each write first reads the server, and one write waits for the other.
+function backupTxs(){return backupQueue=backupQueue.then(writeBackup).catch(()=>false);}
+async function writeBackup(){
   if(!goodTxs(state.txs))return false;
-  if(check||localStorage.getItem(BACKUP_HOLD)){
-    const s=await serverBackup();if(!s.ok||!goodTxs(state.txs))return false;
-    if(s.txs&&!coversAll(state.txs,s.txs)){localStorage.setItem(BACKUP_HOLD,'1');paintConflict(s.txs.length);return false;}
-    localStorage.removeItem(BACKUP_HOLD);paintConflict(null);
+  const s=await serverBackup();if(!s.ok||!goodTxs(state.txs))return false;
+  const mine=listKey(state.txs),body=JSON.stringify({txs:state.txs});
+  if(s.txs&&listKey(s.txs)!==localStorage.getItem(BACKUP_SEEN)&&!coversAll(state.txs,s.txs)){
+    conflictKey=listKey(s.txs);localStorage.setItem(BACKUP_HOLD,'1');paintConflict(s.txs.length);return false;
   }
-  try{const r=await privateFetch(`${PULSE_WORKER_URL}/txs-backup`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({txs:state.txs})});return !!(await r.json()).ok;}catch(e){return false;}
+  const r=await privateFetch(`${PULSE_WORKER_URL}/txs-backup`,{method:'POST',headers:{'Content-Type':'application/json'},body});
+  if(!(await r.json()).ok)return false;
+  localStorage.setItem(BACKUP_SEEN,mine);localStorage.removeItem(BACKUP_HOLD);conflictKey=null;paintConflict(null);return true;
 }
 // Takes the server list. The list of this browser is kept aside first.
 function useServerTxs(txs){
   if(goodTxs(state.txs))localStorage.setItem('cp2_txs_before_restore',JSON.stringify(state.txs));
-  state.txs=txs;state.usedFallbackSeed=false;localStorage.removeItem(BACKUP_HOLD);localStorage.setItem('cp2_txs',JSON.stringify(txs));paintConflict(null);
+  state.txs=txs;state.usedFallbackSeed=false;conflictKey=null;localStorage.removeItem(BACKUP_HOLD);localStorage.setItem(BACKUP_SEEN,listKey(txs));localStorage.setItem('cp2_txs',JSON.stringify(txs));paintConflict(null);
   const w=$('#fallbackSeedWarning');if(w)w.classList.add('hidden');
 }
 const PK_TEXT={setup_closed:'There is no setup code on the server.',wrong_code:'The setup code is not correct.',code_used:'This setup code was already used. Make a new one.',unknown_passkey:'This passkey is not known. Create it first.',too_many_passkeys:'There are already 5 passkeys.',try_later:'Too many tries. Wait one minute.',old_challenge:'This took too long. Try again.'};
@@ -2040,7 +2045,7 @@ async function passkey(step,code){
 }
 // An empty browser gets the list of the server. If this browser has a list, the server is read first: different lists are never replaced alone.
 async function afterLogin(){
-  if(goodTxs(state.txs)){await backupTxs(true);render();return;}
+  if(goodTxs(state.txs)){await backupTxs();render();return;}
   const txs=await readServerTxs();if(!txs)return;
   useServerTxs(txs);render();toast(`✓ Restored ${txs.length} transactions`);
 }
@@ -7020,7 +7025,8 @@ function wire(){
   };
   // two different lists
   $('#bcServer').onclick=()=>$('#sReset').onclick();
-  $('#bcMine').onclick=async()=>{if(!confirm('Replace the server list with the list of this browser?'))return;localStorage.removeItem(BACKUP_HOLD);paintConflict(null);toast(await backupTxs()?'✓ This list is saved on the server':'The server did not save it. Try again.');};
+  $('#bcMine').onclick=async()=>{if(!confirm('Replace the server list with the list of this browser?'))return;// Only the list that the owner saw may be replaced. A newer one asks again.
+    if(conflictKey!==null)localStorage.setItem(BACKUP_SEEN,conflictKey);toast(await backupTxs()?'✓ This list is saved on the server':'The server did not save it. Look at the lists and try again.');};
   // private login
   $('#pkLogin').onclick=$('#pkBannerBtn').onclick=()=>passkey('login');
   $('#pkForm').onsubmit=e=>{e.preventDefault();const c=$('#pkCode'),code=c.value.trim();c.value='';if(!code)return toast('Enter the setup code first.');passkey('register',code);};
@@ -11227,7 +11233,7 @@ async function init(){LS.load();buildMobileNav();wire();paintNav();wireSwipeNav(
     // back to SEED_TXS if the server backup is also unreachable or empty.
     const recovered=await readServerTxs();
     if(recovered){state.txs=recovered;state.recoveredFromBackup=true;localStorage.removeItem(BACKUP_HOLD);LS.save();}
-    else{state.txs=hydrate(SEED_TXS);state.usedFallbackSeed=true;localStorage.setItem(BACKUP_HOLD,'1');}
+    else{state.txs=hydrate(SEED_TXS);state.usedFallbackSeed=true;localStorage.setItem(BACKUP_HOLD,'1');localStorage.removeItem(BACKUP_SEEN);}
   }
   if(state.usedFallbackSeed){const w=$('#fallbackSeedWarning');if(w)w.classList.remove('hidden');}
   if(state.recoveredFromBackup)toast(`✓ Restored ${state.txs.length} transactions from server backup — local storage was empty`);
@@ -11245,8 +11251,8 @@ async function init(){LS.load();buildMobileNav();wire();paintNav();wireSwipeNav(
   if(!state.usedFallbackSeed){
     try{
       const lastBackup=parseInt(localStorage.getItem('cp2_last_backup')||'0',10);
-      if(Date.now()-lastBackup>=12*3600000){
-        backupTxs(true).then(ok=>{if(ok)localStorage.setItem('cp2_last_backup',String(Date.now()));});
+      if(Date.now()-lastBackup>=12*3600000||localStorage.getItem(BACKUP_HOLD)||!localStorage.getItem(BACKUP_SEEN)){
+        backupTxs().then(ok=>{if(ok)localStorage.setItem('cp2_last_backup',String(Date.now()));});
       }
     }catch(e){}
   }
