@@ -1962,7 +1962,7 @@ function paintLogin(){
 }
 // The only way to the private routes. A 401 means: the lock is on and there is no valid login.
 async function privateFetch(url,o={}){
-  const token=loginToken(),r=await fetch(url,{...o,headers:{...(o.headers||{}),'X-App-Secret':APP_SECRET,...(token?{Authorization:'Bearer '+token}:{})}});
+  const token=loginToken(),r=await fetch(url,{...o,cache:'no-store',headers:{...(o.headers||{}),'X-App-Secret':APP_SECRET,...(token?{Authorization:'Bearer '+token}:{})}});
   if(r.status===401){if(token)localStorage.removeItem(LOGIN_KEY);state.needLogin=true;paintLogin();}
   return r;
 }

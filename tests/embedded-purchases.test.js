@@ -148,7 +148,7 @@ describe('the private routes', () => {
   it('send a valid login, and a refusal ends it and asks for a new one', async () => {
     const run = async (login, status) => {
       const store = login ? { cp_login: JSON.stringify(login) } : {}, state = {}, sent = [];
-      const localStorage = { getItem: (k) => store[k] ?? null, removeItem: (k) => { delete store[k]; } }, fetch = async (u, o) => { sent.push(o.headers); return { status }; };
+      const localStorage = { getItem: (k) => store[k] ?? null, removeItem: (k) => { delete store[k]; } }, fetch = async (u, o) => { sent.push(o.headers); expect(o.cache).toBe('no-store'); return { status }; };
       await new Function('localStorage', 'fetch', 'state', '$', 'APP_SECRET', cut('const LOGIN_KEY=', '// A complete list: each row') + '\nreturn privateFetch;')(localStorage, fetch, state, () => null, 'k')('u', { headers: { A: '1' } });
       return { auth: sent[0].Authorization, a: sent[0].A, ask: !!state.needLogin, kept: 'cp_login' in store };
     };
