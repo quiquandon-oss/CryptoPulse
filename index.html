@@ -282,6 +282,17 @@ const SEED_TXS=[];
          a browser from clearing its own storage) — so this can never
          happen again without the user immediately knowing why their
          numbers look wrong. -->
+    <div id="loginBanner" class="hidden mb-5 rounded-2xl border border-line bg-panel p-4 flex items-center justify-between gap-3">
+      <span class="text-sm"><strong>Log in</strong> to load and save your private data.</span>
+      <button id="pkBannerBtn" class="text-sm font-medium bg-panel2 hover:bg-line border border-line rounded-lg px-3 py-2 transition">Log in</button>
+    </div>
+    <div id="backupConflict" class="hidden mb-5 rounded-2xl border border-line bg-panel p-4 space-y-3">
+      <p class="text-sm"><strong>This browser and the server have different purchase lists.</strong> Nothing was changed. Which one is right?</p>
+      <div class="flex flex-wrap gap-2">
+        <button id="bcServer" class="text-sm font-medium bg-panel2 hover:bg-line border border-line rounded-lg px-3 py-2 transition"></button>
+        <button id="bcMine" class="text-sm font-medium bg-panel2 hover:bg-line border border-line rounded-lg px-3 py-2 transition"></button>
+      </div>
+    </div>
     <div id="fallbackSeedWarning" class="hidden mb-5 rounded-2xl border border-down/40 bg-down/10 p-4 flex items-start gap-3">
       <span class="text-down text-lg leading-none mt-0.5">⚠</span>
       <div class="text-sm">
@@ -1767,6 +1778,20 @@ const SEED_TXS=[];
           <p class="text-[10px] text-mutet mt-1">One-time repair for transactions imported before the IDR fix — see preview before anything changes.</p>
           <div id="idrRepairPreview" class="hidden mt-3 p-3 bg-down/10 border border-down/30 rounded-xl text-xs space-y-2"></div>
         </div>
+        <div class="border-t border-line pt-4 space-y-2">
+          <p class="text-sm font-semibold">Private login</p>
+          <p id="pkState" class="text-xs text-mutet"></p>
+          <div class="flex flex-wrap gap-2">
+            <button id="pkLogin" class="text-sm font-medium bg-panel2 hover:bg-line border border-line rounded-lg px-3 py-2 transition">Log in with passkey</button>
+            <button id="pkLogout" class="hidden text-sm font-medium bg-panel2 hover:bg-line border border-line rounded-lg px-3 py-2 transition">Log out</button>
+          </div>
+          <details class="text-xs text-mutet"><summary class="cursor-pointer">Create a passkey</summary>
+            <form id="pkForm" class="flex flex-wrap gap-2 mt-2">
+              <input id="pkCode" type="password" autocomplete="off" placeholder="Setup code" aria-label="Setup code" class="flex-1 min-w-0 bg-panel2 border border-line rounded-lg px-3 py-2 text-sm text-white"/>
+              <button class="text-sm font-medium bg-panel2 hover:bg-line border border-line rounded-lg px-3 py-2 transition text-white">Create passkey</button>
+            </form>
+          </details>
+        </div>
         <div class="flex flex-wrap gap-2 border-t border-line pt-4">
           <button id="sExport" class="text-sm font-medium bg-panel2 hover:bg-line border border-line rounded-lg px-3 py-2 transition">Export JSON</button>
           <button id="sImport" class="text-sm font-medium bg-panel2 hover:bg-line border border-line rounded-lg px-3 py-2 transition">Import JSON</button>
@@ -1926,6 +1951,21 @@ const state={txs:[],prices:{},fx:FX0,ccy:'USD',view:'dashboard',coin:'ALL',range
 
 /* ---- storage ---- */
 // The same rule as the server. An empty or damaged list counts as missing: it is never used and never saved as a backup.
+// Login for the private data (decision 79). The passkey stays in the owner's Google account; this browser keeps a login of
+// 30 days. V2 is on the same address, so it uses the same login.
+const LOGIN_KEY='cp_login';
+function loginToken(){try{const l=JSON.parse(localStorage.getItem(LOGIN_KEY)||'null');return l&&l.expires>Date.now()?l.token:'';}catch(e){return '';}}
+function paintLogin(){
+  const on=!!loginToken(),show=(id,x)=>{const e=$(id);if(e)e.classList.toggle('hidden',!x);};
+  show('#loginBanner',!!state.needLogin);show('#pkLogout',on);show('#pkLogin',!on);
+  const s=$('#pkState');if(s)s.textContent=on?'You are logged in on this device.':'You are not logged in.';
+}
+// The only way to the private routes. A 401 means: the lock is on and there is no valid login.
+async function privateFetch(url,o={}){
+  const token=loginToken(),r=await fetch(url,{...o,cache:'no-store',headers:{...(o.headers||{}),'X-App-Secret':APP_SECRET,...(token?{Authorization:'Bearer '+token}:{})}});
+  if(r.status===401){if(token)localStorage.removeItem(LOGIN_KEY);state.needLogin=true;paintLogin();}
+  return r;
+}
 // A complete list: each row has a coin, a real day, buy or sell, a quantity, a price (0 for a reward).
 // An old row can have no currency: hydrate() reads it as dollars. Another currency is refused.
 function goodDay(d){return typeof d==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(d)&&Number.isFinite(Date.parse(d))&&new Date(d).toISOString().slice(0,10)===d;}
@@ -1938,30 +1978,77 @@ function readSavedTxs(){
   if(raw&&raw!=='[]'&&raw!=='null')try{localStorage.setItem('cp2_txs_damaged',raw);}catch(e){}
   return null;
 }
-async function readServerTxs(){
+// The server list as it is: {ok:false} when the server gives no clear answer, txs null when it has no backup.
+async function serverBackup(){
   try{
-    const r=await fetch(`${PULSE_WORKER_URL}/txs-backup`,{headers:{'X-App-Secret':APP_SECRET}});
-    const d=await r.json();
-    return d.ok&&d.found&&goodTxs(d.txs)?d.txs:null;
-  }catch(e){return null;}
-}
-// After a start with an empty list, a new list can be only one purchase. Until the server says that it has no longer backup,
-// nothing is written. The hold stays after a reload. "Restore from server backup" ends it.
-const BACKUP_HOLD='cp2_backup_hold';
-async function holdAllows(n){
-  try{
-    const d=await(await fetch(`${PULSE_WORKER_URL}/txs-backup`,{headers:{'X-App-Secret':APP_SECRET}})).json();
-    if(d.ok!==true)return false;
-    if(d.found===false||(d.found===true&&Array.isArray(d.txs)&&d.txs.length<=n))return true;
-    if(d.found===true)toast('Not backed up: the server has a longer list. Use Restore from server backup.');
+    const d=await(await privateFetch(`${PULSE_WORKER_URL}/txs-backup`)).json();
+    if(d.ok===true&&d.found===false)return{ok:true,txs:null,version:d.version};
+    if(d.ok===true&&d.found===true&&Array.isArray(d.txs))return{ok:true,txs:d.txs,version:d.version};
   }catch(e){}
-  return false;
+  return{ok:false,txs:null};
 }
-// The only place that writes the server backup.
-async function backupTxs(){
+async function readServerTxs(){const s=await serverBackup();return s.ok&&goodTxs(s.txs)?s.txs:null;}
+const rowKey=t=>t?[t.date,t.asset,t.type,t.qty,t.price,t.ccy??'USD',t.acct||'Other'].join('|'):'',listKey=l=>l.map(rowKey).sort().join('\n');
+// True when each purchase of the server is also in this list, so nothing is lost when this list replaces it.
+function coversAll(mine,server){
+  const left={};for(const t of mine)left[rowKey(t)]=(left[rowKey(t)]||0)+1;
+  return server.every(t=>left[rowKey(t)]-->0);
+}
+// BACKUP_SEEN is the server list that this browser knows: the last one it read as equal, took or wrote. When the server still
+// has that list, a change here is new and may be written. When another device changed it, this list is old.
+// BACKUP_HOLD stays after a reload while the two lists differ, so the question comes back.
+const BACKUP_HOLD='cp2_backup_hold',BACKUP_SEEN='cp2_backup_seen';
+let conflictKey=null,backupQueue=Promise.resolve();
+function paintConflict(n){
+  const e=$('#backupConflict');if(!e)return;e.classList.toggle('hidden',n===null);
+  if(n!==null){$('#bcServer').textContent=`Use the server list (${n})`;$('#bcMine').textContent=`Keep this list (${state.txs.length})`;}
+}
+// The only place that writes the server backup. Each write first reads the server, and one write waits for the other.
+function backupTxs(){return backupQueue=backupQueue.then(()=>writeBackup()).catch(()=>false);}
+// The server compares the version again while it writes. If another device was faster, it refuses, and this reads and compares again.
+async function writeBackup(tries=3){
   if(!goodTxs(state.txs))return false;
-  if(localStorage.getItem(BACKUP_HOLD)){if(!await holdAllows(state.txs.length)||!goodTxs(state.txs))return false;localStorage.removeItem(BACKUP_HOLD);}
-  try{const r=await fetch(`${PULSE_WORKER_URL}/txs-backup`,{method:'POST',headers:{'Content-Type':'application/json','X-App-Secret':APP_SECRET},body:JSON.stringify({txs:state.txs})});return !!(await r.json()).ok;}catch(e){return false;}
+  const s=await serverBackup();if(!s.ok||!Number.isInteger(s.version)||!goodTxs(state.txs))return false;
+  const mine=listKey(state.txs),body=JSON.stringify({txs:state.txs,version:s.version});
+  if(s.txs&&listKey(s.txs)!==localStorage.getItem(BACKUP_SEEN)&&!coversAll(state.txs,s.txs)){
+    conflictKey=listKey(s.txs);localStorage.setItem(BACKUP_HOLD,'1');paintConflict(s.txs.length);return false;
+  }
+  const r=await privateFetch(`${PULSE_WORKER_URL}/txs-backup`,{method:'POST',headers:{'Content-Type':'application/json'},body});
+  const d=await r.json();if(!d.ok)return d.error==='changed'&&tries>1?writeBackup(tries-1):false;
+  localStorage.setItem(BACKUP_SEEN,mine);localStorage.removeItem(BACKUP_HOLD);conflictKey=null;paintConflict(null);return true;
+}
+// Takes the server list. The list of this browser is kept aside first.
+function useServerTxs(txs){
+  if(goodTxs(state.txs))localStorage.setItem('cp2_txs_before_restore',JSON.stringify(state.txs));
+  state.txs=txs;state.usedFallbackSeed=false;conflictKey=null;localStorage.removeItem(BACKUP_HOLD);localStorage.setItem(BACKUP_SEEN,listKey(txs));localStorage.setItem('cp2_txs',JSON.stringify(txs));paintConflict(null);
+  const w=$('#fallbackSeedWarning');if(w)w.classList.add('hidden');
+}
+const PK_TEXT={setup_closed:'There is no setup code on the server.',wrong_code:'The setup code is not correct.',code_used:'This setup code was already used. Make a new one.',unknown_passkey:'This passkey is not known. Create it first.',too_many_passkeys:'There are already 5 passkeys.',try_later:'Too many tries. Wait one minute.',old_challenge:'This took too long. Try again.'};
+async function passkeyCall(step,body){
+  const r=await fetch(`${PULSE_WORKER_URL}/passkey/${step}`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body||{})}),d=await r.json();
+  if(!d.ok)throw new Error(PK_TEXT[d.error]||'The login was refused.');return d;
+}
+let pkBusy=false;
+async function passkey(step,code){
+  if(pkBusy)return;pkBusy=true;
+  try{
+    if(!window.PublicKeyCredential)throw new Error('This browser has no passkeys.');
+    const out=b=>btoa(String.fromCharCode(...new Uint8Array(b))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,''),raw=s=>Uint8Array.from(atob(s.replace(/-/g,'+').replace(/_/g,'/')),c=>c.charCodeAt(0));
+    const o=await passkeyCall('options'),challenge=raw(o.challenge),make=step==='register';
+    const c=make?await navigator.credentials.create({publicKey:{challenge,rp:{id:o.rpId,name:'CryptoPulse'},user:{id:new TextEncoder().encode('cryptopulse-owner'),name:'CryptoPulse',displayName:'CryptoPulse'},pubKeyCredParams:[{type:'public-key',alg:-7}],authenticatorSelection:{residentKey:'required',requireResidentKey:true,userVerification:'required'},attestation:'none',timeout:120000}})
+      :await navigator.credentials.get({publicKey:{challenge,rpId:o.rpId,userVerification:'required',timeout:120000}});
+    const x=c.response,key=make?x.getPublicKey():null;if(make&&!key)throw new Error('This passkey type is not supported.');
+    const d=await passkeyCall(step,make?{code,id:out(c.rawId),clientData:out(x.clientDataJSON),authData:out(x.getAuthenticatorData()),publicKey:out(key)}:{id:out(c.rawId),clientData:out(x.clientDataJSON),authData:out(x.authenticatorData),signature:out(x.signature)});
+    localStorage.setItem(LOGIN_KEY,JSON.stringify({token:d.token,expires:d.expires}));state.needLogin=false;paintLogin();toast(make?'✓ Passkey created. You are logged in.':'✓ You are logged in');
+    await afterLogin();
+  }catch(e){toast(e.name==='NotAllowedError'?'The passkey was cancelled.':e.message||'The login did not work.');}
+  finally{pkBusy=false;}
+}
+// An empty browser gets the list of the server. If this browser has a list, the server is read first: different lists are never replaced alone.
+async function afterLogin(){
+  if(goodTxs(state.txs)){await backupTxs();render();return;}
+  const txs=await readServerTxs();if(!txs)return;
+  useServerTxs(txs);render();toast(`✓ Restored ${txs.length} transactions`);
 }
 const LS={load(){try{state.txs=readSavedTxs();
   const m=localStorage.getItem('cp2_meta');if(m)Object.assign(META,JSON.parse(m));
@@ -2273,7 +2360,7 @@ function renderHeader(){const t=totals();const up=t.pnl>=0;
     const tooFastAndBig=lastLoggedPortfolioUsd&&(now-lastLoggedPortfolioTs)<600000&&impliedPct>10; // was 15 — a confirmed-bad 12.66% swing slipped under it
     if(!tooFastAndBig){
       const fx=state.fx||FX0;
-      fetch(`${PULSE_WORKER_URL}/portfolio-log`,{method:'POST',headers:{'Content-Type':'application/json','X-App-Secret':APP_SECRET},body:JSON.stringify({value_usd:valueUsd,value_eur:valueUsd/fx,fx,prices})}).catch(()=>{});
+      privateFetch(`${PULSE_WORKER_URL}/portfolio-log`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({value_usd:valueUsd,value_eur:valueUsd/fx,fx,prices})}).catch(()=>{});
       lastLoggedPortfolioUsd=valueUsd;lastLoggedPortfolioTs=now;
     }
   }
@@ -2302,7 +2389,7 @@ async function getPerfSeries(coin){
     // Genuinely separate data path from every other range — reads the new
     // portfolio_snapshots table (via /portfolio-history), not seriesCcy's
     // daily client-side computation.
-    const res=await fetch(`${PULSE_WORKER_URL}/portfolio-history?hours=24`,{cache:'no-store'});
+    const res=await privateFetch(`${PULSE_WORKER_URL}/portfolio-history?hours=24`,{cache:'no-store'});
     const json=await res.json();
     const rawPoints=json.points||[];
     let points;
@@ -3175,7 +3262,7 @@ const APP_SECRET='GnI52Z0xeddrPuDdsp9Y0GJKvwPS2WxahRmDCVKCUek';
 // call, same as before. The Worker-side filter is the layer that can't miss.
 (async()=>{
   try{
-    const r=await fetch(`${PULSE_WORKER_URL}/portfolio-history?hours=2`);
+    const r=await privateFetch(`${PULSE_WORKER_URL}/portfolio-history?hours=2`);
     const d=await r.json();
     const last=d.points&&d.points.length?d.points[d.points.length-1]:null;
     if(last&&last.value_usd){lastLoggedPortfolioUsd=last.value_usd;lastLoggedPortfolioTs=last.ts;}
@@ -6935,9 +7022,17 @@ function wire(){
     if(!confirm('Replace the transactions in this browser with the last server backup?'))return;
     const txs=await readServerTxs();
     if(!txs)return toast('The server backup could not be read. Nothing was changed.');
-    state.txs=txs;state.usedFallbackSeed=false;localStorage.removeItem(BACKUP_HOLD);$('#fallbackSeedWarning').classList.add('hidden');
-    localStorage.setItem('cp2_txs',JSON.stringify(txs));render();toast(`✓ Restored ${txs.length} transactions`);
+    useServerTxs(txs);render();toast(`✓ Restored ${txs.length} transactions`);
   };
+  // two different lists
+  $('#bcServer').onclick=()=>$('#sReset').onclick();
+  $('#bcMine').onclick=async()=>{if(!confirm('Replace the server list with the list of this browser?'))return;// Only the list that the owner saw may be replaced. A newer one asks again.
+    if(conflictKey!==null)localStorage.setItem(BACKUP_SEEN,conflictKey);toast(await backupTxs()?'✓ This list is saved on the server':'The server did not save it. Look at the lists and try again.');};
+  // private login
+  $('#pkLogin').onclick=$('#pkBannerBtn').onclick=()=>passkey('login');
+  $('#pkForm').onsubmit=e=>{e.preventDefault();const c=$('#pkCode'),code=c.value.trim();c.value='';if(!code)return toast('Enter the setup code first.');passkey('register',code);};
+  $('#pkLogout').onclick=async()=>{const t=loginToken();localStorage.removeItem(LOGIN_KEY);paintLogin();toast('Logged out');if(t)fetch(`${PULSE_WORKER_URL}/passkey/logout`,{method:'POST',headers:{Authorization:'Bearer '+t}}).catch(()=>{});};
+  paintLogin();
   // CSV import
   $('#csvImportBtn').onclick=()=>$('#csvImportFile').click();
   $('#csvImportFile').onchange=e=>{const f=e.target.files[0];if(f)handleCsvFile(f);e.target.value='';};
@@ -11139,7 +11234,7 @@ async function init(){LS.load();buildMobileNav();wire();paintNav();wireSwipeNav(
     // back to SEED_TXS if the server backup is also unreachable or empty.
     const recovered=await readServerTxs();
     if(recovered){state.txs=recovered;state.recoveredFromBackup=true;localStorage.removeItem(BACKUP_HOLD);LS.save();}
-    else{state.txs=hydrate(SEED_TXS);state.usedFallbackSeed=true;localStorage.setItem(BACKUP_HOLD,'1');}
+    else{state.txs=hydrate(SEED_TXS);state.usedFallbackSeed=true;localStorage.setItem(BACKUP_HOLD,'1');localStorage.removeItem(BACKUP_SEEN);}
   }
   if(state.usedFallbackSeed){const w=$('#fallbackSeedWarning');if(w)w.classList.remove('hidden');}
   if(state.recoveredFromBackup)toast(`✓ Restored ${state.txs.length} transactions from server backup — local storage was empty`);
@@ -11157,7 +11252,7 @@ async function init(){LS.load();buildMobileNav();wire();paintNav();wireSwipeNav(
   if(!state.usedFallbackSeed){
     try{
       const lastBackup=parseInt(localStorage.getItem('cp2_last_backup')||'0',10);
-      if(Date.now()-lastBackup>=12*3600000){
+      if(Date.now()-lastBackup>=12*3600000||localStorage.getItem(BACKUP_HOLD)||!localStorage.getItem(BACKUP_SEEN)){
         backupTxs().then(ok=>{if(ok)localStorage.setItem('cp2_last_backup',String(Date.now()));});
       }
     }catch(e){}
