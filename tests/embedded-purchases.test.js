@@ -3,17 +3,17 @@ import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 const HTML = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
 const cut = (a, b) => { const i = HTML.indexOf(a), j = HTML.indexOf(b, i); if (i < 0 || j < 0) throw new Error('not found: ' + a); return HTML.slice(i, j); };
-const GOOD = [{ date: '2026-05-08', asset: 'LINK', type: 'buy', qty: 2 }], OTHER = [{ date: '2026-05-09', asset: 'BTC', type: 'buy', qty: 1 }];
+const row = (o) => ({ date: '2026-05-08', asset: 'LINK', type: 'buy', qty: 2, price: 9, ccy: 'EUR', ...o }), GOOD = [row()], OTHER = [row({ date: '2026-05-09', asset: 'BTC', qty: 1 })];
 
 // Runs the real storage code and the real start of the page, up to the first drawing.
-async function start(saved, server) {
-  const store = saved === null ? {} : { cp2_txs: saved }, posts = [], state = {};
+async function start(saved, server, more = {}) {
+  const store = { ...(saved === null ? {} : { cp2_txs: saved }), ...more }, posts = [], state = { tCcy: 'EUR', tType: 'buy', fx: 1.1, capTxOpen: new Set() };
   const localStorage = { getItem: (k) => store[k] ?? null, setItem: (k, v) => { store[k] = String(v); }, removeItem: (k) => { delete store[k]; } };
-  const fetch = async (u, o) => { if (o?.method === 'POST') { posts.push(JSON.parse(o.body).txs); return { json: async () => ({ ok: true }) }; } if (server === 'down') throw new Error('offline'); return { json: async () => server }; };
-  const code = cut('function goodTxs(', '\n  meta(){') + '\n};\n' + cut('async function init(){', '  setCcy(state.ccy)') + '\n}\nreturn {LS,init};';
-  const none = () => {}, names = ['state', 'localStorage', 'fetch', 'PULSE_WORKER_URL', 'APP_SECRET', 'META', 'PRICE_HISTORY', 'hydrate', 'SEED_TXS', '$', 'toast', 'buildMobileNav', 'wire', 'paintNav', 'wireSwipeNav', 'wireManualNewsPanel'];
-  const app = new Function(...names, code)(state, localStorage, fetch, '', '', {}, {}, (x) => x, [], () => null, none, none, none, none, none, none);
-  await app.init(); await new Promise((r) => setTimeout(r)); return { state, store, posts, LS: app.LS };
+  const fetch = async (u, o) => { if (o?.method === 'POST') { posts.push(JSON.parse(o.body).txs); return { json: async () => ({ ok: true }) }; } if (server === 'down') throw new Error('offline'); return { json: async () => (typeof server === 'function' ? server() : server) }; };
+  const code = cut('function goodDay(', '\n  meta(){') + '\n};\n' + cut('async function init(){', '  setCcy(state.ccy)') + '\n}\n' + cut('async function saveDca(){', '/* ---- chart detail modal') + '\nreturn {LS,init,saveDca};';
+  const none = () => {}, field = { '#d_asset': 'LINK', '#d_qty': '3', '#d_price': '10', '#d_date': '2026-06-01', '#d_account': 'Revolut' }, names = ['state', 'localStorage', 'fetch', 'PULSE_WORKER_URL', 'APP_SECRET', 'META', 'PRICE_HISTORY', 'hydrate', 'SEED_TXS', '$', 'toast', 'buildMobileNav', 'wire', 'paintNav', 'wireSwipeNav', 'wireManualNewsPanel', 'fxOnLive', 'uid', 'NOW', 'FX0', 'preview', 'render', 'setView'];
+  const app = new Function(...names, code)(state, localStorage, fetch, '', '', {}, {}, (x) => x, [], (k) => (field[k] ? { value: field[k] } : null), none, none, none, none, none, none, async () => 1.1, () => 'new', () => '2026-06-01', 1.1, none, none, none);
+  await app.init(); await new Promise((r) => setTimeout(r)); return { state, store, posts, LS: app.LS, saveDca: app.saveDca };
 }
 
 describe('embedded purchases', () => {
@@ -27,6 +27,8 @@ describe('embedded purchases', () => {
 });
 
 const BAD = { nothing: null, empty: '[]', null: 'null', 'broken text': '[{"date":', 'an object': '{"a":1}', 'a bad row': JSON.stringify([...OTHER, { asset: 'BTC' }]), 'a zero quantity': JSON.stringify([{ ...OTHER[0], qty: 0 }]), 'a null row': '[null]' };
+for (const [k, o] of Object.entries({ 'no price': { price: undefined }, 'a null price': { price: null }, 'a price as text': { price: '9' }, 'a negative price': { price: -1 }, 'no currency': { ccy: undefined }, 'another currency': { ccy: 'IDR' }, 'a bad day': { date: '2026-02-30' }, 'a day as text': { date: 'May 8, 2026' }, 'no coin': { asset: '' } })) BAD[k] = JSON.stringify([...OTHER, row(o)]);
+BAD['an endless price'] = JSON.stringify([row()]).replace('"price":9', '"price":1e999');
 describe('the start of the page', () => {
   for (const [name, saved] of Object.entries(BAD)) {
     it(`recovers from the server when the browser holds: ${name}`, async () => {
@@ -44,5 +46,32 @@ describe('the start of the page', () => {
   it('keeps and backs up a good list', async () => {
     const { state, posts, store } = await start(JSON.stringify(OTHER), { ok: true, found: true, txs: GOOD });
     expect(state.txs).toEqual(OTHER); expect(posts).toEqual([OTHER]); expect(Number(store.cp2_last_backup)).toBeGreaterThan(0);
+  });
+  it('accepts a reward with the price 0', async () => {
+    const list = [row({ price: 0, isReward: true })]; const { state } = await start(JSON.stringify(list), 'down'); expect(state.txs).toEqual(list);
+  });
+});
+
+const wait = () => new Promise((r) => setTimeout(r)), NONE = { ok: true, found: false };
+describe('a purchase after an empty start', () => {
+  const byHand = async (a) => { await a.saveDca(); await wait(); }, byFile = async (a) => { a.state.txs.push(row({ id: 'f' })); a.LS.save(); await wait(); };
+  for (const [name, add] of [['added by hand', byHand], ['from a file', byFile]]) {
+    it(`is backed up one time when the server has no backup: ${name}`, async () => {
+      const a = await start(null, NONE); expect(a.posts).toHaveLength(0); await add(a);
+      expect(a.posts).toHaveLength(1); expect(a.posts[0]).toHaveLength(1); expect(a.state.usedFallbackSeed).toBe(false); expect(a.store.cp2_backup_hold).toBeUndefined();
+    });
+    it(`never replaces a longer backup that could not be read at the start: ${name}`, async () => {
+      let up = false; const a = await start(null, () => { if (!up) throw new Error('offline'); return { ok: true, found: true, txs: [...GOOD, ...OTHER] }; });
+      await add(a); expect(a.posts).toHaveLength(0); // the server is still down
+      up = true; a.LS.save(); await wait(); expect(a.posts).toHaveLength(0); expect(a.store.cp2_backup_hold).toBe('1');
+      a.state.txs.push(row({ id: 'g' })); a.LS.save(); await wait(); expect(a.posts).toHaveLength(1); expect(a.posts[0]).toHaveLength(2);
+    });
+  }
+  it('keeps the hold after a reload', async () => {
+    const { posts, store } = await start(JSON.stringify(GOOD), { ok: true, found: true, txs: [...GOOD, ...OTHER] }, { cp2_backup_hold: '1' });
+    expect(posts).toHaveLength(0); expect(store.cp2_backup_hold).toBe('1');
+  });
+  it('uses the real import code: the list is saved after the new rows are added', () => {
+    expect(HTML).toMatch(/state\.txs\.push\(\.\.\.newTxs\);\s*_lastImportIds=[^;]+;\s*LS\.save\(\)/);
   });
 });
