@@ -10,7 +10,7 @@ async function start(saved, server, more = {}) {
   const store = { ...(saved === null ? {} : { cp2_txs: saved }), ...more }, posts = [], state = { tCcy: 'EUR', tType: 'buy', fx: 1.1, capTxOpen: new Set() };
   const localStorage = { getItem: (k) => store[k] ?? null, setItem: (k, v) => { store[k] = String(v); }, removeItem: (k) => { delete store[k]; } };
   const fetch = async (u, o) => { if (o?.method === 'POST') { posts.push(JSON.parse(o.body).txs); return { json: async () => ({ ok: true }) }; } if (server === 'down') throw new Error('offline'); return { json: async () => (typeof server === 'function' ? server() : server) }; };
-  const code = cut('function goodDay(', '\n  meta(){') + '\n};\n' + cut('async function init(){', '  setCcy(state.ccy)') + '\n}\n' + cut('async function saveDca(){', '/* ---- chart detail modal') + '\nreturn {LS,init,saveDca};';
+  const code = cut('const LOGIN_KEY=', '// A complete list: each row') + cut('function goodDay(', '\n  meta(){') + '\n};\n' + cut('async function init(){', '  setCcy(state.ccy)') + '\n}\n' + cut('async function saveDca(){', '/* ---- chart detail modal') + '\nreturn {LS,init,saveDca};';
   const none = () => {}, field = { '#d_asset': 'LINK', '#d_qty': '3', '#d_price': '10', '#d_date': '2026-06-01', '#d_account': 'Revolut' }, names = ['state', 'localStorage', 'fetch', 'PULSE_WORKER_URL', 'APP_SECRET', 'META', 'PRICE_HISTORY', 'hydrate', 'SEED_TXS', '$', 'toast', 'buildMobileNav', 'wire', 'paintNav', 'wireSwipeNav', 'wireManualNewsPanel', 'fxOnLive', 'uid', 'NOW', 'FX0', 'preview', 'render', 'setView'];
   const app = new Function(...names, code)(state, localStorage, fetch, '', '', {}, {}, (x) => x, [], (k) => (field[k] ? { value: field[k] } : null), none, none, none, none, none, none, async () => 1.1, () => 'new', () => '2026-06-01', 1.1, none, none, none);
   await app.init(); await new Promise((r) => setTimeout(r)); return { state, store, posts, LS: app.LS, saveDca: app.saveDca };
@@ -76,5 +76,25 @@ describe('a purchase after an empty start', () => {
   });
   it('uses the real import code: the list is saved after the new rows are added', () => {
     expect(HTML).toMatch(/state\.txs\.push\(\.\.\.newTxs\);\s*_lastImportIds=[^;]+;\s*LS\.save\(\)/);
+  });
+});
+
+describe('the private routes', () => {
+  it('are used in one way only, which sends the login', () => {
+    for (const route of ['txs-backup', 'portfolio-log', 'portfolio-history']) for (const [, name] of HTML.matchAll(new RegExp('(\\w+)\\(`\\$\\{PULSE_WORKER_URL\\}/' + route, 'g'))) expect(name).toBe('privateFetch');
+    expect(HTML.match(/privateFetch\(`/g).length).toBe(6);
+  });
+  it('send a valid login, and a refusal ends it and asks for a new one', async () => {
+    const run = async (login, status) => {
+      const store = login ? { cp_login: JSON.stringify(login) } : {}, state = {}, sent = [];
+      const localStorage = { getItem: (k) => store[k] ?? null, removeItem: (k) => { delete store[k]; } }, fetch = async (u, o) => { sent.push(o.headers); return { status }; };
+      await new Function('localStorage', 'fetch', 'state', '$', 'APP_SECRET', cut('const LOGIN_KEY=', '// A complete list: each row') + '\nreturn privateFetch;')(localStorage, fetch, state, () => null, 'k')('u', { headers: { A: '1' } });
+      return { auth: sent[0].Authorization, a: sent[0].A, ask: !!state.needLogin, kept: 'cp_login' in store };
+    };
+    const good = { token: 't', expires: Date.now() + 1e6 };
+    expect(await run(good, 200)).toEqual({ auth: 'Bearer t', a: '1', ask: false, kept: true });
+    expect(await run(good, 401)).toEqual({ auth: 'Bearer t', a: '1', ask: true, kept: false });
+    expect(await run({ ...good, expires: 1 }, 200)).toEqual({ auth: undefined, a: '1', ask: false, kept: true });
+    expect(await run(null, 503)).toEqual({ auth: undefined, a: '1', ask: false, kept: false });
   });
 });
