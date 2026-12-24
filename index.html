@@ -1926,9 +1926,10 @@ const state={txs:[],prices:{},fx:FX0,ccy:'USD',view:'dashboard',coin:'ALL',range
 
 /* ---- storage ---- */
 // The same rule as the server. An empty or damaged list counts as missing: it is never used and never saved as a backup.
-// A complete list: each row has a coin, a real day, buy or sell, a quantity, a price (0 for a reward) and a currency.
+// A complete list: each row has a coin, a real day, buy or sell, a quantity, a price (0 for a reward).
+// An old row can have no currency: hydrate() reads it as dollars. Another currency is refused.
 function goodDay(d){return typeof d==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(d)&&Number.isFinite(Date.parse(d))&&new Date(d).toISOString().slice(0,10)===d;}
-function goodTxs(x){return Array.isArray(x)&&x.length>0&&x.every(t=>t&&typeof t.asset==='string'&&t.asset!==''&&goodDay(t.date)&&(t.type==='buy'||t.type==='sell')&&Number.isFinite(t.qty)&&t.qty>0&&Number.isFinite(t.price)&&t.price>=0&&(t.ccy==='EUR'||t.ccy==='USD'));}
+function goodTxs(x){return Array.isArray(x)&&x.length>0&&x.every(t=>t&&typeof t.asset==='string'&&t.asset!==''&&goodDay(t.date)&&(t.type==='buy'||t.type==='sell')&&Number.isFinite(t.qty)&&t.qty>0&&Number.isFinite(t.price)&&t.price>=0&&(t.ccy==null||t.ccy==='EUR'||t.ccy==='USD'));}
 function readSavedTxs(){
   const raw=localStorage.getItem('cp2_txs');let x=null;
   try{x=JSON.parse(raw);}catch(e){}

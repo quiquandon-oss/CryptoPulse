@@ -27,7 +27,7 @@ describe('embedded purchases', () => {
 });
 
 const BAD = { nothing: null, empty: '[]', null: 'null', 'broken text': '[{"date":', 'an object': '{"a":1}', 'a bad row': JSON.stringify([...OTHER, { asset: 'BTC' }]), 'a zero quantity': JSON.stringify([{ ...OTHER[0], qty: 0 }]), 'a null row': '[null]' };
-for (const [k, o] of Object.entries({ 'no price': { price: undefined }, 'a null price': { price: null }, 'a price as text': { price: '9' }, 'a negative price': { price: -1 }, 'no currency': { ccy: undefined }, 'another currency': { ccy: 'IDR' }, 'a bad day': { date: '2026-02-30' }, 'a day as text': { date: 'May 8, 2026' }, 'no coin': { asset: '' } })) BAD[k] = JSON.stringify([...OTHER, row(o)]);
+for (const [k, o] of Object.entries({ 'no price': { price: undefined }, 'a null price': { price: null }, 'a price as text': { price: '9' }, 'a negative price': { price: -1 }, 'another currency': { ccy: 'IDR' }, 'a bad day': { date: '2026-02-30' }, 'a day as text': { date: 'May 8, 2026' }, 'no coin': { asset: '' } })) BAD[k] = JSON.stringify([...OTHER, row(o)]);
 BAD['an endless price'] = JSON.stringify([row()]).replace('"price":9', '"price":1e999');
 describe('the start of the page', () => {
   for (const [name, saved] of Object.entries(BAD)) {
@@ -46,6 +46,9 @@ describe('the start of the page', () => {
   it('keeps and backs up a good list', async () => {
     const { state, posts, store } = await start(JSON.stringify(OTHER), { ok: true, found: true, txs: GOOD });
     expect(state.txs).toEqual(OTHER); expect(posts).toEqual([OTHER]); expect(Number(store.cp2_last_backup)).toBeGreaterThan(0);
+  });
+  it('accepts an old row without a currency', async () => {
+    const list = JSON.parse(JSON.stringify([row({ ccy: undefined })])); const { state, posts } = await start(JSON.stringify(list), 'down'); expect(state.txs).toEqual(list); expect(posts).toEqual([list]);
   });
   it('accepts a reward with the price 0', async () => {
     const list = [row({ price: 0, isReward: true })]; const { state } = await start(JSON.stringify(list), 'down'); expect(state.txs).toEqual(list);
