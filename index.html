@@ -206,6 +206,9 @@ const SEED_TXS=[];
       <button data-view="scenario" class="navitem flex items-center gap-3 px-3 py-2.5 rounded-xl font-medium text-left transition">
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 20h2M6 20V10M10 20V4M14 20v-6M18 20V8M22 20h-2"/></svg> Scenarios
       </button>
+      <button data-view="tax" class="navitem flex items-center gap-3 px-3 py-2.5 rounded-xl font-medium text-left transition">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 2h16v20l-3-2-3 2-2-2-2 2-3-2-3 2zM9 8h6M9 12h6M9 16h3"/></svg> Spain Tax
+      </button>
       <p class="text-[10px] uppercase tracking-wide text-mutet px-3 pt-3 pb-1">Market read</p>
       <button data-view="sentiment" class="navitem flex items-center gap-3 px-3 py-2.5 rounded-xl font-medium text-left transition">
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12h4l3 8 4-16 3 8h4"/></svg> Sentiment
@@ -1743,6 +1746,47 @@ const SEED_TXS=[];
     </section>
 
     <!-- =============== SETTINGS =============== -->
+    <!-- =============== SPAIN TAX =============== -->
+    <section id="v-tax" class="hidden max-w-3xl space-y-4">
+      <div class="rounded-2xl border border-line bg-panel p-5 space-y-3">
+        <h2 class="font-semibold">Before you sell: what would Spain tax?</h2>
+        <div class="grid grid-cols-2 gap-3 text-xs text-mutet">
+          <label>Coin<select id="tax_asset" class="mt-1 w-full bg-panel2 border border-line rounded-lg px-3 py-2 text-sm text-gray-200 tnum"></select></label>
+          <label>Quantity to sell<input id="tax_qty" placeholder="All" type="number" min="0" step="any" class="mt-1 w-full bg-panel2 border border-line rounded-lg px-3 py-2 text-sm text-gray-200 tnum"></label>
+          <label>Sale price per coin (€)<input id="tax_price" type="number" min="0" step="any" class="mt-1 w-full bg-panel2 border border-line rounded-lg px-3 py-2 text-sm text-gray-200 tnum"></label>
+          <label>Other gains or losses this year (€)<input id="tax_other" type="number" step="any" value="0" class="mt-1 w-full bg-panel2 border border-line rounded-lg px-3 py-2 text-sm text-gray-200 tnum"></label>
+          <label class="col-span-2">Interest and dividends this year (€)<input id="tax_income" type="number" min="0" step="any" value="0" class="mt-1 w-full bg-panel2 border border-line rounded-lg px-3 py-2 text-sm text-gray-200 tnum"></label>
+        </div>
+        <div id="tax_result" class="text-sm space-y-1" aria-live="polite"></div>
+      </div>
+      <div class="rounded-2xl border border-line bg-panel p-5 space-y-2">
+        <h2 class="font-semibold">Euros, dollars or stablecoin?</h2>
+        <ul class="text-sm text-mutet space-y-1" style="list-style:disc;padding-left:1.25rem">
+          <li><b class="text-gray-200">Euros (best if you need money).</b> The gain is taxed once and there is no currency risk.</li>
+          <li><b class="text-gray-200">US dollars in Revolut.</b> The crypto gain is taxed the same. Converting the dollars to euros later can create a second gain or loss from the exchange rate.</li>
+          <li><b class="text-gray-200">Stablecoin (USDC, USDT, EURC).</b> Not a way to avoid tax: the swap is taxed like a sale. Leaving the stablecoin is a second taxable event.</li>
+        </ul>
+      </div>
+      <div class="rounded-2xl border border-line bg-panel p-5 space-y-2">
+        <h2 class="font-semibold">Rules in Spain</h2>
+        <ul class="text-sm text-mutet space-y-1" style="list-style:disc;padding-left:1.25rem">
+          <li>Selling, swapping or paying with crypto is taxable. Buying and holding is not.</li>
+          <li>Rates per year on the savings base: 19% up to €6,000 · 21% to €50,000 · 23% to €200,000 · 27% to €300,000 · 30% above.</li>
+          <li>The oldest units are sold first (FIFO), counting all your accounts together.</li>
+          <li>Losses offset gains. A remaining loss offsets up to 25% of interest and dividends, then carries forward 4 years.</li>
+          <li>Selling at a loss and buying the same coin back within a year may delay the loss. This is not settled for crypto.</li>
+          <li>Tax on a year's sales is paid with the income tax return, April to June of the next year.</li>
+          <li>Modelo 721: file January to March if foreign custodians held more than €50,000 of your crypto on 31 December.</li>
+        </ul>
+        <p class="text-xs text-mutet">For a tax resident of Spain, not the Basque Country or Navarre. Rules as checked on 1 January 2027 from tax guides, not the official law text. This is not tax advice.</p>
+      </div>
+      <div class="rounded-2xl border border-line bg-panel p-5 space-y-2">
+        <h2 class="font-semibold">Sales already recorded, by year</h2>
+        <div id="tax_years" class="text-sm"></div>
+        <p class="text-xs text-mutet">Estimate only. It counts the buys and sells saved in this app. CSV import does not pick up sales into stablecoins or swaps into other coins, so add those as sells. Fees are not included. Dollar prices use an approximate exchange rate; your return needs the rate on each date. Rewards are counted at zero cost.</p>
+      </div>
+    </section>
+
     <section id="v-settings" class="hidden max-w-xl space-y-3">
       <div class="rounded-2xl border border-line bg-panel p-5 space-y-4">
         <div><h2 class="font-semibold mb-1 flex items-center gap-2">Settings <button class="text-[10px] text-mutet hover:text-white border border-line rounded-md px-2 py-1 font-normal" onclick="toggleNote(this,'settingsHeaderNote')">ⓘ Info</button></h2>
@@ -1943,7 +1987,7 @@ const META={BTC:{id:'bitcoin',name:'Bitcoin',c:'#F7931A'},ETH:{id:'ethereum',nam
 const FX0=1.1385;
 const NOW=()=>new Date().toISOString().slice(0,10); // real today (device clock)
 function fxOnDate(d){const m=+d.slice(5,7);return m<=4?1.175:m===5?1.16:1.145;} // monthly approx used for embedded EUR txs
-const TABC={dashboard:'#3BF38B',mycrypto:'#8B7BFF',dca:'#F5B843',transactions:'#38BDF8',capital:'#06B6D4',scenario:'#A78BFA',radar:'#2A5ADA',markets:'#22D3EE',sentiment:'#F472B6',foufi:'#FB923C',settings:'#94A3B8'};
+const TABC={dashboard:'#3BF38B',mycrypto:'#8B7BFF',dca:'#F5B843',transactions:'#38BDF8',capital:'#06B6D4',scenario:'#A78BFA',tax:'#F87171',radar:'#2A5ADA',markets:'#22D3EE',sentiment:'#F472B6',foufi:'#FB923C',settings:'#94A3B8'};
 function paintNav(){document.querySelectorAll('.navitem').forEach(b=>{const c=TABC[b.dataset.view]||'#3BF38B';b.style.setProperty('--tc',c);});}
 
 const state={txs:[],prices:{},fx:FX0,ccy:'USD',view:'dashboard',coin:'ALL',range:'ALL',tType:'buy',tCcy:'USD',expanded:new Set(),capTxOpen:new Set(),detailCoin:null,detailRange:'30d',
@@ -2760,13 +2804,14 @@ function goToGauge(view,scrollTargetId){
     });
   }
 }
-function setView(v){state.view=v;['dashboard','mycrypto','dca','scenario','cycles','capital','radar','markets','sentiment','outlook','traderanalysis','foufi','settings'].forEach(x=>$('#v-'+x).classList.toggle('hidden',x!==v));
+function setView(v){state.view=v;['dashboard','mycrypto','dca','scenario','tax','cycles','capital','radar','markets','sentiment','outlook','traderanalysis','foufi','settings'].forEach(x=>$('#v-'+x).classList.toggle('hidden',x!==v));
   $$('#nav .navitem,#navMobile .navitem').forEach(b=>b.classList.toggle('on',b.dataset.view===v));
-  $('#viewTitle').textContent={dashboard:'Dashboard',mycrypto:'My Crypto',dca:'Average Cost',scenario:'Scenarios',cycles:'Cycles',capital:'Capital',radar:'Radar',markets:'Markets',sentiment:'Sentiment',outlook:'Narrative',traderanalysis:'Trader Analysis',foufi:'Foufi',settings:'Settings'}[v];
+  $('#viewTitle').textContent={dashboard:'Dashboard',mycrypto:'My Crypto',dca:'Average Cost',scenario:'Scenarios',tax:'Spain Tax',cycles:'Cycles',capital:'Capital',radar:'Radar',markets:'Markets',sentiment:'Sentiment',outlook:'Narrative',traderanalysis:'Trader Analysis',foufi:'Foufi',settings:'Settings'}[v];
   if(v==='dca'){fillAssets();$('#d_date').value=NOW();renderDcaAvgTable();renderDcaDonuts();renderDcaEvoGrid();}
   if(v==='dashboard'){renderPerf();renderAlloc();}
   if(v==='mycrypto'){renderCards();}
   if(v==='scenario'){renderScenario();}
+  if(v==='tax'){renderTax();}
   if(v==='cycles'){renderCyclesTab();}
   if(v==='capital'){renderCapital();}
   if(v==='radar'){initRadarTab();}
@@ -6945,7 +6990,7 @@ function initMarketsTab(){fetchTopMarkets();}
 function buildMobileNav(){const host=$('#navMobile');
   const groups=[
     [['dashboard','Dashboard']],
-    [['mycrypto','My Crypto'],['dca','Average Cost'],['capital','Capital'],['scenario','Scenarios']],
+    [['mycrypto','My Crypto'],['dca','Average Cost'],['capital','Capital'],['scenario','Scenarios'],['tax','Spain Tax']],
     [['sentiment','Sentiment'],['cycles','Cycles'],['traderanalysis','Trader Analysis'],['foufi','Foufi'],['outlook','Narrative'],['radar','Radar'],['markets','Markets']],
     [['settings','Settings']],
   ];
@@ -6973,7 +7018,75 @@ function buildMobileNav(){const host=$('#navMobile');
   }
 }
 
+/* ---- Spain tax estimate (savings base) ---- */
+const ES_BRACKETS=[[6000,.19],[50000,.21],[200000,.23],[300000,.27],[Infinity,.30]];
+function esTax(base){let tax=0,low=0;for(const [top,rate] of ES_BRACKETS){if(base<=low)break;tax+=(Math.min(base,top)-low)*rate;low=top;}return tax;}
+// A net loss offsets at most 25% of interest and dividends; the rest is carried forward.
+function esSavings(gains,income){
+  if(gains>=0)return {base:gains+income,tax:esTax(gains+income),carry:0};
+  const used=Math.min(-gains,income*.25),base=income-used;
+  return {base,tax:esTax(base),carry:-gains-used};
+}
+// FIFO per coin across all accounts, in euros. Returns the open lots, the realised gain per year, and sells with no matching buy.
+function esFifo(txs){
+  const lots={},years={},missing={};
+  [...txs].sort((a,b)=>a.date===b.date?(a.type==='buy'?0:1)-(b.type==='buy'?0:1):a.date<b.date?-1:1).forEach(t=>{
+    const q=lots[t.asset]=lots[t.asset]||[];
+    if(t.type==='buy'){q.push({qty:t.qty,eur:t.eur});return;}
+    const r=esTake(q,t.qty);
+    q.splice(0,q.length,...r.left);
+    const y=t.date.slice(0,4);years[y]=(years[y]||0)+r.sold*t.eur-r.cost;
+    if(r.short>1e-9)missing[t.asset]=(missing[t.asset]||0)+r.short;
+  });
+  return {lots,years,missing};
+}
+// Takes qty from the oldest lots. Does not change the lots passed in.
+function esTake(lots,qty){
+  let need=qty,cost=0;const left=[];
+  for(const l of lots){const n=Math.min(l.qty,Math.max(need,0));cost+=n*l.eur;need-=n;if(l.qty-n>1e-12)left.push({qty:l.qty-n,eur:l.eur});}
+  return {cost,sold:qty-Math.max(need,0),short:Math.max(need,0),left};
+}
+const eurFmt=n=>(n<0?'−€':'€')+Math.abs(n||0).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});
+const taxPrice=a=>+(pxUsd(a)/(state.fx||FX0)).toPrecision(8);
+function renderTax(){
+  const sel=$('#tax_asset'),fifo=esFifo(state.txs);
+  const coins=Object.keys(META).filter(a=>(fifo.lots[a]||[]).length);
+  const keep=sel.value;
+  sel.innerHTML=coins.map(a=>`<option value="${a}">${a}</option>`).join('');
+  if(coins.includes(keep))sel.value=keep;
+  else if(coins.length){$('#tax_qty').value='';$('#tax_price').value=taxPrice(sel.value);}
+  const year=NOW().slice(0,4),ys=Object.keys(fifo.years).sort().reverse();
+  $('#tax_years').innerHTML=ys.length?ys.map(y=>`<p class="flex justify-between"><span class="text-mutet">${y} ${fifo.years[y]<0?'net loss':'net gain'}</span><span class="tnum">${eurFmt(fifo.years[y])}</span></p>`).join(''):'<p class="text-mutet">No sales recorded.</p>';
+  renderTaxResult(fifo,year);
+}
+function renderTaxResult(fifo,year){
+  const out=$('#tax_result'),a=$('#tax_asset').value;
+  if(!a){out.innerHTML='<p class="text-mutet">No holdings yet. Import or add your purchases first.</p>';return;}
+  const lots=fifo.lots[a],held=lots.reduce((s,l)=>s+l.qty,0);
+  const typed=$('#tax_qty').value,qty=typed===''?held:+typed,price=+$('#tax_price').value;
+  if(!(qty>0)||!(price>0)){out.innerHTML='<p class="text-mutet">Enter a quantity and a price.</p>';return;}
+  if(qty>held+1e-9){out.innerHTML=`<p class="text-down">You hold ${+held.toFixed(8)} ${a}. Enter that or less.</p>`;return;}
+  const r=esTake(lots,qty),proceeds=qty*price,gain=proceeds-r.cost;
+  const before=(fifo.years[year]||0)+(+$('#tax_other').value||0),income=Math.max(+$('#tax_income').value||0,0);
+  const was=esSavings(before,income),now=esSavings(before+gain,income),extra=now.tax-was.tax;
+  const row=(l,v,cls='')=>`<p class="flex justify-between gap-3"><span class="text-mutet">${l}</span><span class="tnum ${cls}">${v}</span></p>`;
+  const missing=fifo.missing[a]?`<p class="text-down text-xs">Recorded sells of ${a} exceed recorded buys, so this result is not reliable. Add the missing purchases.</p>`:'';
+  out.innerHTML=missing+row(`Selling ${+qty.toFixed(8)} of ${+held.toFixed(8)} ${a}`,eurFmt(proceeds))
+    +row('Cost of the oldest units (FIFO)',eurFmt(r.cost))
+    +row(gain<0?'Loss on this sale':'Gain on this sale',eurFmt(gain),gain<0?'text-down':'')
+    +row(`Tax change in ${year}`,(extra>0?'+':'')+eurFmt(extra),'font-semibold')
+    +row('Left after that tax',eurFmt(proceeds-extra),'font-semibold')
+    +(now.carry>0?row('Loss left to carry forward',eurFmt(now.carry)):'')
+    +(gain<0?'<p class="text-xs text-mutet">Buying this coin back within a year may delay this loss.</p>':'');
+}
+function wireTax(){
+  const redo=()=>renderTaxResult(esFifo(state.txs),NOW().slice(0,4));
+  ['#tax_qty','#tax_price','#tax_other','#tax_income'].forEach(id=>$(id).oninput=redo);
+  $('#tax_asset').onchange=()=>{$('#tax_qty').value='';$('#tax_price').value=taxPrice($('#tax_asset').value);redo();};
+}
+
 function wire(){
+  wireTax();
   $$('#nav .navitem').forEach(b=>b.onclick=()=>setView(b.dataset.view));
   $$('#ccyToggle button').forEach(b=>b.onclick=()=>setCcy(b.dataset.ccy));
   $('#refreshBtn').onclick=refresh;$('#goDca').onclick=()=>setView('dca');
